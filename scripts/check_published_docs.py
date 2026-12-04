@@ -124,7 +124,7 @@ def validate_graph(metadata: dict, package: str, root: Path,
             "registry+https://index.crates.io/",
         }:
             raise ValueError(f"non-crates.io registry dependency: {name}: {entry['source']}")
-        if name in {"qubit-fs", "qubit-fs-registry", "qubit-fs-local", "qubit-spi", "qubit-local-files"}:
+        if name in {"qubit-fs", "qubit-fs-registry", "qubit-spi"}:
             if name in seen:
                 raise ValueError(f"duplicate filesystem package identity: {name}")
             seen.add(name)
@@ -216,10 +216,6 @@ def validate_documentation_evidence(evidence: dict, mode: str, archive_digest: s
                 "registry+https://github.com/rust-lang/crates.io-index", "registry+https://index.crates.io/",
             }:
                 raise ValueError(f"documentation evidence uses an unexpected registry source: {source}")
-        if features["local"]:
-            names = {package["name"] for package in packages}
-            if not {"qubit-fs-local", "qubit-local-files"}.issubset(names):
-                raise ValueError("local example evidence omits its provider or local-files dependency")
         examples = group.get("examples")
         programs = group.get("programs")
         if not isinstance(programs, list) or not programs:

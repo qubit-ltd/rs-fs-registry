@@ -77,7 +77,7 @@ class PublishedDocsTests(unittest.TestCase):
         self.assertLess(summary.index("qubit-fs-registry@0.8.0"), summary.index("zeta@2.0.0"))
         self.assertIn("source=path:/archive/Cargo.toml", summary)
 
-    def test_documentation_evidence_requires_complete_digests_and_local_dependencies(self):
+    def test_documentation_evidence_requires_complete_digests(self):
         document_inputs = [
             {"path": path, "sha256": "0" * 64}
             for path in checker._CHECKED_DOCUMENTS
@@ -101,11 +101,11 @@ class PublishedDocsTests(unittest.TestCase):
             "documentation_inputs_sha256": hashlib.sha256(
                 json.dumps(document_inputs, sort_keys=True, separators=(",", ":")).encode()
             ).hexdigest(),
-            "expected_groups": ["0-1-0"],
+            "expected_groups": ["0-0-0"],
             "groups": [{
-                "group": "0-1-0",
-                "features": {"async": False, "local": True, "inventory": False},
-                "packages": [package("qubit-fs-registry"), package("qubit-fs-local"), package("qubit-local-files")],
+                "group": "0-0-0",
+                "features": {"async": False, "local": False, "inventory": False},
+                "packages": [package("qubit-fs-registry")],
                 "programs": [{"target": "example", "run": True}, {"target": "example-no-run", "run": False}],
                 "examples": [{"target": "example", "status": "passed"},
                              {"target": "example-no-run", "status": "no_run"}],
@@ -113,7 +113,7 @@ class PublishedDocsTests(unittest.TestCase):
         }
         checker.validate_documentation_evidence(evidence, "candidate", "archive-digest", "input-digest")
         proper_subset = json.loads(json.dumps(evidence))
-        proper_subset["expected_groups"] = ["0-1-0", "1-0-0"]
+        proper_subset["expected_groups"] = ["0-0-0", "1-0-0"]
         with self.assertRaisesRegex(ValueError, "missing feature group"):
             checker.validate_documentation_evidence(proper_subset, "candidate", "archive-digest", "input-digest")
         incomplete = json.loads(json.dumps(evidence))
@@ -124,10 +124,6 @@ class PublishedDocsTests(unittest.TestCase):
         wrong_digest["input_sha256"] = "different"
         with self.assertRaisesRegex(ValueError, "digest mismatch"):
             checker.validate_documentation_evidence(wrong_digest, "candidate", "archive-digest", "input-digest")
-        missing_local = json.loads(json.dumps(evidence))
-        missing_local["groups"][0]["packages"].pop()
-        with self.assertRaisesRegex(ValueError, "omits"):
-            checker.validate_documentation_evidence(missing_local, "candidate", "archive-digest", "input-digest")
         cases = []
         empty = json.loads(json.dumps(evidence)); empty["groups"] = []
         cases.append((empty, "groups"))
@@ -135,8 +131,6 @@ class PublishedDocsTests(unittest.TestCase):
         cases.append((empty_examples, "examples"))
         missing_registry = json.loads(json.dumps(evidence)); missing_registry["groups"][0]["packages"].pop(0)
         cases.append((missing_registry, "registry identity"))
-        missing_provider = json.loads(json.dumps(evidence)); missing_provider["groups"][0]["packages"].pop(1)
-        cases.append((missing_provider, "omits"))
         duplicate_group = json.loads(json.dumps(evidence)); duplicate_group["groups"].append(json.loads(json.dumps(duplicate_group["groups"][0])))
         cases.append((duplicate_group, "duplicate"))
         duplicate_package = json.loads(json.dumps(evidence)); duplicate_package["groups"][0]["packages"].append(
@@ -526,14 +520,14 @@ path = "inert metadata, not a Cargo source"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             test_root = root / "package"
-            project = root / "examples" / "0-1-0"
+            project = root / "examples" / "0-0-0"
             project.mkdir(parents=True)
             (test_root / "Cargo.toml").parent.mkdir(parents=True)
             group = {
-                "group": "0-1-0",
+                "group": "0-0-0",
                 "project": str(project),
-                "features": {"async": False, "local": True, "inventory": False},
-                "programs": [{"target": "example_bin", "run": True, "context": "doc example group=0-1-0"}],
+                "features": {"async": False, "local": False, "inventory": False},
+                "programs": [{"target": "example_bin", "run": True, "context": "doc example group=0-0-0"}],
             }
             executable = root / "example_bin"
             executable.write_text("#!/bin/sh\nexit 0\n")
@@ -544,8 +538,8 @@ path = "inert metadata, not a Cargo source"
                 evidence = checker._check_documentation_examples(
                     "cargo", test_root, {}, root, overall_deadline=deadline,
                 )
-            self.assertEqual(evidence["expected_groups"], ["0-1-0"])
-            self.assertEqual(evidence["groups"][0]["group"], "0-1-0")
+            self.assertEqual(evidence["expected_groups"], ["0-0-0"])
+            self.assertEqual(evidence["groups"][0]["group"], "0-0-0")
             self.assertEqual(evidence["groups"][0]["examples"], [{"target": "example_bin", "status": "passed"}])
             self.assertEqual([call.args[4] for call in helper.call_args_list], ["prepare", "validate", "artifacts"])
             self.assertGreaterEqual(run_command.call_count, 4)

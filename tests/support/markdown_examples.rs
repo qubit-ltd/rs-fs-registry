@@ -142,7 +142,7 @@ pub fn manifest(root: &Path) -> Value {
 }
 
 /// Builds a minimal example manifest with sibling source dependencies for the
-/// current filesystem, registry, and optional local provider.
+/// filesystem and registry packages.
 pub fn documentation_manifest(root: &Path, input: &Value, asynchronous: bool, local: bool, inventory: bool) -> Value {
     documentation_manifest_for_source(
         root,
@@ -169,13 +169,32 @@ pub fn documentation_manifest_for_source(
     documentation_manifest_for_source_at(
         root,
         input,
-        asynchronous,
-        local,
-        inventory,
-        source,
-        published_version,
-        root,
+        DocumentationManifestOptions {
+            asynchronous,
+            local,
+            inventory,
+            source,
+            published_version,
+            manifest_dir: root,
+        },
     )
+}
+
+/// Selects the features and package source for a generated documentation
+/// consumer.
+pub struct DocumentationManifestOptions<'a> {
+    /// Whether to enable async support.
+    pub asynchronous: bool,
+    /// Whether the example requires inventory support.
+    pub local: bool,
+    /// Whether to enable inventory support directly.
+    pub inventory: bool,
+    /// How the tested package is supplied.
+    pub source: DependencySource,
+    /// Exact package version when testing a published release.
+    pub published_version: Option<&'a str>,
+    /// Directory containing the generated manifest.
+    pub manifest_dir: &'a Path,
 }
 
 /// Builds a consumer manifest whose local references are relative to its own
@@ -183,13 +202,16 @@ pub fn documentation_manifest_for_source(
 pub fn documentation_manifest_for_source_at(
     root: &Path,
     input: &Value,
-    asynchronous: bool,
-    local: bool,
-    inventory: bool,
-    source: DependencySource,
-    published_version: Option<&str>,
-    manifest_dir: &Path,
+    options: DocumentationManifestOptions<'_>,
 ) -> Value {
+    let DocumentationManifestOptions {
+        asynchronous,
+        local,
+        inventory,
+        source,
+        published_version,
+        manifest_dir,
+    } = options;
     let package = input["package"]["name"].as_str().expect("package name");
     let mut dependencies = Table::new();
     for name in ["qubit-fs", "qubit-fs-registry", "qubit-spi"] {
@@ -199,8 +221,10 @@ pub fn documentation_manifest_for_source_at(
                 "qubit-fs-registry" if source != DependencySource::PublishedConsumer => Some(root.to_path_buf()),
                 _ => None,
             };
-            let mut selected =
-                path.map_or_else(|| dependency(value), |path| source_dependency(value, &path, manifest_dir));
+            let mut selected = path.map_or_else(
+                || dependency(value),
+                |path| source_dependency(value, &path, manifest_dir),
+            );
             if name == "qubit-fs"
                 && source == DependencySource::PublishedConsumer
                 && let Ok(requirement) = std::env::var("REGISTRY_PUBLISHED_FS_REQUIREMENT")
@@ -228,21 +252,10 @@ pub fn documentation_manifest_for_source_at(
     assert!(extra.is_some(), "documentation dependency metadata is required");
     if let Some(extra) = extra {
         for (name, value) in extra.as_table().expect("documentation dependencies table") {
-            if (name == "qubit-fs-local" && !local)
-                || (value.get("async-only").and_then(Value::as_bool) == Some(true) && !asynchronous)
-            {
+            if value.get("async-only").and_then(Value::as_bool) == Some(true) && !asynchronous {
                 continue;
             }
-            if name == "qubit-fs-local" {
-                let selected = if source == DependencySource::SiblingSource {
-                    source_dependency(value, &root.join("../rs-fs-local"), manifest_dir)
-                } else {
-                    dependency(value)
-                };
-                dependencies.insert(name.clone(), selected);
-            } else {
-                dependencies.insert(name.clone(), dependency(value));
-            }
+            dependencies.insert(name.clone(), dependency(value));
         }
     }
     let mut current = Table::new();
@@ -277,10 +290,10 @@ pub fn documentation_manifest_for_source_at(
         let registry = Table::from_iter([(
             "path".into(),
             Value::String(
-                root.canonicalize()
-                    .expect("candidate archive exists")
-                    .to_string_lossy()
-                    .into_owned(),
+                output["dependencies"]["qubit-fs-registry"]["path"]
+                    .as_str()
+                    .expect("candidate registry dependency path")
+                    .to_owned(),
             ),
         )]);
         let patch = Table::from_iter([("qubit-fs-registry".into(), Value::Table(registry))]);
@@ -341,18 +354,14 @@ pub(crate) fn dependency(value: &Value) -> Value {
     Value::Table(table)
 }
 
-/// Rejects duplicate filesystem/SPI package identities and a downstream using
-/// another registry.
+/// Rejects duplicate filesystem/SPI identities and unexpected registry sources.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct GraphOptions<'a> {
     pub published: bool,
     pub registry: bool,
     pub asynchronous: bool,
-    pub local: bool,
     pub inventory: bool,
     pub qubit_fs_override: Option<&'a Path>,
-    pub qubit_fs_local_override: Option<&'a Path>,
-    pub qubit_local_files_override: Option<&'a Path>,
     pub qubit_operation_override: Option<&'a Path>,
     pub example_manifest: Option<&'a Path>,
 }
@@ -399,8 +408,6 @@ pub fn check_graph(metadata: &Json, package: &str, root: &Path, options: GraphOp
                 );
                 let expected_path = match name {
                     "qubit-fs" => options.qubit_fs_override,
-                    "qubit-fs-local" => options.qubit_fs_local_override,
-                    "qubit-local-files" => options.qubit_local_files_override,
                     _ => None,
                 }
                 .and_then(|path| path.join("Cargo.toml").canonicalize().ok());
@@ -435,8 +442,6 @@ pub fn check_graph(metadata: &Json, package: &str, root: &Path, options: GraphOp
                 match name {
                     name if name == package => Some(root),
                     "qubit-fs" => options.qubit_fs_override,
-                    "qubit-fs-local" => options.qubit_fs_local_override,
-                    "qubit-local-files" => options.qubit_local_files_override,
                     "qubit-operation" => options.qubit_operation_override,
                     _ => None,
                 }
@@ -469,10 +474,7 @@ pub fn check_graph(metadata: &Json, package: &str, root: &Path, options: GraphOp
                 );
             }
         }
-        if matches!(
-            name,
-            "qubit-fs" | "qubit-fs-registry" | "qubit-spi" | "qubit-fs-local" | "qubit-local-files"
-        ) {
+        if matches!(name, "qubit-fs" | "qubit-fs-registry" | "qubit-spi") {
             assert!(
                 ids.insert(name, entry["id"].as_str().expect("package ID")).is_none(),
                 "duplicate package identity: {name}"
@@ -502,91 +504,9 @@ pub fn check_graph(metadata: &Json, package: &str, root: &Path, options: GraphOp
     );
     assert_eq!(
         features.iter().any(|feature| feature.as_str() == Some("inventory")),
-        options.inventory || options.local,
+        options.inventory,
         "tested registry inventory feature does not match example requirements"
     );
-    assert_eq!(
-        ids.contains_key(&"qubit-fs-local"),
-        options.local,
-        "local provider dependency does not match example requirements"
-    );
-    assert_eq!(
-        ids.contains_key(&"qubit-local-files"),
-        options.local,
-        "local-files dependency does not match example requirements"
-    );
-    if let (Some(local), Some(registry)) = (ids.get("qubit-fs-local"), ids.get("qubit-fs-registry")) {
-        let node = metadata["resolve"]["nodes"]
-            .as_array()
-            .expect("resolved nodes")
-            .iter()
-            .find(|n| n["id"].as_str() == Some(local))
-            .expect("local node");
-        assert!(
-            node["dependencies"]
-                .as_array()
-                .expect("dependency IDs")
-                .iter()
-                .any(|id| id.as_str() == Some(registry)),
-            "local provider must use the tested registry identity"
-        );
-        let local_node = metadata["resolve"]["nodes"]
-            .as_array()
-            .expect("resolved nodes")
-            .iter()
-            .find(|node| node["id"].as_str() == Some(local))
-            .expect("local provider node");
-        let local_files = ids.get("qubit-local-files").expect("local-files package identity");
-        assert!(
-            local_node["dependencies"]
-                .as_array()
-                .expect("dependency IDs")
-                .iter()
-                .any(|id| id.as_str() == Some(local_files)),
-            "local provider must use the expected qubit-local-files identity"
-        );
-        let local_features = local_node["features"].as_array().expect("local provider features");
-        assert!(
-            local_features
-                .iter()
-                .any(|feature| feature.as_str() == Some("registry")),
-            "local provider registry feature must be enabled"
-        );
-    }
-    if options.local {
-        let local_files = metadata["packages"]
-            .as_array()
-            .expect("metadata packages")
-            .iter()
-            .find(|entry| entry["id"].as_str() == ids.get("qubit-local-files").copied())
-            .expect("local-files package metadata");
-        if let Some(expected_path) = options.qubit_local_files_override {
-            let local_files_path = Path::new(local_files["manifest_path"].as_str().expect("manifest path"))
-                .canonicalize()
-                .expect("local-files manifest exists");
-            assert_eq!(
-                local_files["source"],
-                Json::Null,
-                "source local-files dependency must use its declared sibling"
-            );
-            assert_eq!(
-                local_files_path,
-                expected_path
-                    .join("Cargo.toml")
-                    .canonicalize()
-                    .expect("local-files sibling manifest"),
-                "local-files must resolve to the declared sibling package"
-            );
-        } else {
-            assert!(
-                local_files["source"].as_str().is_some_and(|source| {
-                    source == "registry+https://github.com/rust-lang/crates.io-index"
-                        || source == "registry+https://index.crates.io/"
-                }),
-                "candidate and published local-files dependencies must use crates.io"
-            );
-        }
-    }
 }
 
 /// Runs one Cargo operation and includes the command in a failed assertion.
@@ -667,6 +587,9 @@ pub fn prepare_documents_for_external(
     let mut groups = Vec::new();
     for asynchronous in [false, true] {
         for local in [false, true] {
+            if local {
+                continue;
+            }
             for inventory in [false, true] {
                 let group = format!("{}-{}-{}", asynchronous as u8, local as u8, inventory as u8);
                 let project = workspace.join(&group);
@@ -695,12 +618,14 @@ pub fn prepare_documents_for_external(
                 let example_manifest = documentation_manifest_for_source_at(
                     root,
                     &input,
-                    asynchronous,
-                    local,
-                    inventory,
-                    source,
-                    published_version,
-                    &project,
+                    DocumentationManifestOptions {
+                        asynchronous,
+                        local,
+                        inventory,
+                        source,
+                        published_version,
+                        manifest_dir: &project,
+                    },
                 );
                 fs::write(
                     project.join("Cargo.toml"),
@@ -725,8 +650,6 @@ pub struct ExternalMetadataOptions<'a> {
     pub source: DependencySource,
     /// Whether the async feature is enabled.
     pub asynchronous: bool,
-    /// Whether the local feature is enabled.
-    pub local: bool,
     /// Whether the inventory feature is enabled.
     pub inventory: bool,
     /// Manifest used to build this example group.
@@ -744,14 +667,11 @@ pub fn validate_external_metadata(
     let ExternalMetadataOptions {
         source,
         asynchronous,
-        local,
         inventory,
         example_manifest,
     } = options;
     let sibling_source = source == DependencySource::SiblingSource;
     let qubit_fs_override = sibling_source.then(|| root.join("../rs-fs"));
-    let qubit_fs_local_override = sibling_source.then(|| root.join("../rs-fs-local"));
-    let qubit_local_files_override = sibling_source.then(|| root.join("../rs-local-files"));
     check_graph(
         metadata,
         package,
@@ -760,11 +680,8 @@ pub fn validate_external_metadata(
             published: source == DependencySource::PublishedConsumer,
             registry: source != DependencySource::SiblingSource,
             asynchronous,
-            local,
             inventory,
             qubit_fs_override: qubit_fs_override.as_deref(),
-            qubit_fs_local_override: qubit_fs_local_override.as_deref(),
-            qubit_local_files_override: qubit_local_files_override.as_deref(),
             qubit_operation_override: None,
             example_manifest: Some(example_manifest),
         },
@@ -811,6 +728,9 @@ pub fn check_documents_for_source(root: &Path, source: DependencySource, publish
     let mut group_evidence = Vec::new();
     for asynchronous in [false, true] {
         for local in [false, true] {
+            if local {
+                continue;
+            }
             for inventory in [false, true] {
                 let group = format!("{}-{}-{}", asynchronous as u8, local as u8, inventory as u8);
                 let project = workspace.path().join(&group);
@@ -849,12 +769,14 @@ pub fn check_documents_for_source(root: &Path, source: DependencySource, publish
                 let example_manifest = documentation_manifest_for_source_at(
                     root,
                     &input,
-                    asynchronous,
-                    local,
-                    inventory,
-                    source,
-                    published_version,
-                    &project,
+                    DocumentationManifestOptions {
+                        asynchronous,
+                        local,
+                        inventory,
+                        source,
+                        published_version,
+                        manifest_dir: &project,
+                    },
                 );
                 fs::write(
                     project.join("Cargo.toml"),
@@ -874,9 +796,6 @@ pub fn check_documents_for_source(root: &Path, source: DependencySource, publish
                     &format!("Cargo metadata in group {label}"),
                 );
                 let fs_source = (source == DependencySource::SiblingSource).then(|| root.join("../rs-fs"));
-                let local_source = (source == DependencySource::SiblingSource).then(|| root.join("../rs-fs-local"));
-                let local_files_source =
-                    (source == DependencySource::SiblingSource).then(|| root.join("../rs-local-files"));
                 let resolved_metadata: Json = from_slice(&metadata.stdout).expect("parse Cargo metadata");
                 check_graph(
                     &resolved_metadata,
@@ -886,11 +805,8 @@ pub fn check_documents_for_source(root: &Path, source: DependencySource, publish
                         published: source == DependencySource::PublishedConsumer,
                         registry: source != DependencySource::SiblingSource,
                         asynchronous,
-                        local,
                         inventory,
                         qubit_fs_override: fs_source.as_deref(),
-                        qubit_fs_local_override: local_source.as_deref(),
-                        qubit_local_files_override: local_files_source.as_deref(),
                         qubit_operation_override: None,
                         example_manifest: Some(&project.join("Cargo.toml")),
                     },
@@ -953,14 +869,6 @@ pub fn check_documents_for_source(root: &Path, source: DependencySource, publish
                         .then_with(|| left["version"].as_str().cmp(&right["version"].as_str()))
                         .then_with(|| left["id"].as_str().cmp(&right["id"].as_str()))
                 });
-                if local {
-                    for required in ["qubit-fs-local", "qubit-local-files"] {
-                        assert!(
-                            packages.iter().any(|package| package["name"] == required),
-                            "local example resolution summary is missing {required}"
-                        );
-                    }
-                }
                 group_evidence.push(json!({
                     "group": group,
                     "features": {"async": asynchronous, "local": local, "inventory": inventory},
