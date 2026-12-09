@@ -355,9 +355,10 @@ impl AsyncFileSystemRegistry {
     ///
     /// # Panics
     ///
-    /// A panic from a provider factory, creation method, or creation future
-    /// propagates when the returned future is polled; it does not trigger
-    /// fallback to another provider.
+    /// A panic from `AsyncServiceProvider::create_configured` or the future it
+    /// creates propagates when the returned future is polled; it does not
+    /// trigger fallback to another provider. Inventory submission factories
+    /// have already run while `from_inventory` builds the registry.
     #[inline]
     pub fn resolve_selected_config(
         &self,
@@ -387,9 +388,10 @@ impl AsyncFileSystemRegistry {
     ///
     /// # Panics
     ///
-    /// Provider factory, creation method, and creation future panics propagate
-    /// when the returned future is polled, as described for
-    /// [`Self::resolve_selected_config`]; they do not trigger fallback.
+    /// A panic from `AsyncServiceProvider::create_configured` or the future it
+    /// creates propagates when the returned future is polled; it does not
+    /// trigger fallback. Inventory submission factories have already run while
+    /// `from_inventory` builds the registry.
     #[inline]
     pub fn resolve_default_config(
         &self,
