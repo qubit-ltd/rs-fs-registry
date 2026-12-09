@@ -19,7 +19,12 @@ use crate::support::process_runner::run_with_timeout;
 const HELPER: &str = "process_runner_tests::test_process_runner_helper";
 const MODE: &str = "QUBIT_PROCESS_RUNNER_MODE";
 const HEARTBEAT: &str = "QUBIT_PROCESS_RUNNER_HEARTBEAT";
-const DESCENDANT_PID: &str = "QUBIT_PROCESS_RUNNER_DESCENDANT_PID";
+#[cfg(target_os = "linux")]
+const EXIT_TOKEN: &str = "QUBIT_PROCESS_RUNNER_EXIT_TOKEN";
+#[cfg(target_os = "linux")]
+const ALIVE_LOCK: &str = "QUBIT_PROCESS_RUNNER_ALIVE_LOCK";
+#[cfg(target_os = "linux")]
+const READY_MARKER: &str = "QUBIT_PROCESS_RUNNER_READY_MARKER";
 
 #[test]
 fn test_process_runner_observation_respects_deadline_and_remaining_wait() {
@@ -35,7 +40,12 @@ fn test_process_runner_observation_respects_deadline_and_remaining_wait() {
         PollObservation::Exited(7)
     ));
     assert!(matches!(
-        poll_observation(Ok(Option::<u8>::None), deadline, deadline, Duration::from_millis(10)),
+        poll_observation(
+            Ok(Option::<u8>::None),
+            deadline,
+            deadline,
+            Duration::from_millis(10)
+        ),
         PollObservation::TimedOut
     ));
     assert!(matches!(
@@ -80,67 +90,102 @@ fn assert_heartbeat_stopped(path: &std::path::Path) {
     while Instant::now() < deadline && observations < 5 {
         sleep(Duration::from_millis(40));
         let current = std::fs::read(path).expect("heartbeat contents");
-        assert_eq!(first, current, "heartbeat stopped after process runner returned");
+        assert_eq!(
+            first, current,
+            "heartbeat stopped after process runner returned"
+        );
         observations += 1;
     }
-    assert_eq!(observations, 5, "heartbeat remained stable for bounded observation");
+    assert_eq!(
+        observations, 5,
+        "heartbeat remained stable for bounded observation"
+    );
 }
 
 #[cfg(target_os = "linux")]
 struct DescendantCleanup {
-    pid_path: std::path::PathBuf,
-    armed: bool,
+    exit_token: std::path::PathBuf,
+    alive_lock: std::path::PathBuf,
+    ready_marker: std::path::PathBuf,
 }
 
 #[cfg(target_os = "linux")]
 impl DescendantCleanup {
-    fn disarm(&mut self) {
-        self.armed = false;
+    fn new(directory: &std::path::Path) -> Self {
+        let cleanup = Self {
+            exit_token: directory.join("exit-token"),
+            alive_lock: directory.join("alive-lock"),
+            ready_marker: directory.join("ready-marker"),
+        };
+        std::fs::write(&cleanup.exit_token, b"continue").expect("create descendant exit token");
+        cleanup
     }
+
+    fn configure(&self, command: &mut Command) {
+        command
+            .env(EXIT_TOKEN, &self.exit_token)
+            .env(ALIVE_LOCK, &self.alive_lock)
+            .env(READY_MARKER, &self.ready_marker);
+    }
+
+    fn wait_until_ready(&self) -> io::Result<()> {
+        wait_for_ready_marker(&self.ready_marker)
+    }
+
+    fn assert_lock_released(&self) {
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&self.alive_lock)
+            .expect("open descendant alive lock");
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            // SAFETY: flock only changes the lock associated with this open file handle.
+            if unsafe {
+                libc::flock(
+                    std::os::fd::AsRawFd::as_raw_fd(&file),
+                    libc::LOCK_EX | libc::LOCK_NB,
+                )
+            } == 0
+            {
+                // SAFETY: release the lock acquired above on this same handle.
+                let _ =
+                    unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&file), libc::LOCK_UN) };
+                return;
+            }
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::WouldBlock || Instant::now() >= deadline {
+                panic!("descendant alive lock was not released: {error}");
+            }
+            sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn wait_for_ready_marker(path: &std::path::Path) -> io::Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline {
+        if path.exists() {
+            return Ok(());
+        }
+        sleep(Duration::from_millis(10));
+    }
+    Err(io::Error::new(
+        io::ErrorKind::TimedOut,
+        "descendant ready handshake missing",
+    ))
 }
 
 #[cfg(target_os = "linux")]
 impl Drop for DescendantCleanup {
     fn drop(&mut self) {
-        if self.armed
-            && let Ok(pid) = std::fs::read_to_string(&self.pid_path).and_then(|pid| {
-                pid.parse::<i32>()
-                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-            })
-        {
-            let _ = unsafe { libc::kill(pid, libc::SIGKILL) };
-        }
+        let _ = std::fs::remove_file(&self.exit_token);
     }
 }
 
 #[cfg(target_os = "linux")]
-fn assert_descendant_exited(pid_path: &std::path::Path) {
-    let pid: u32 = std::fs::read_to_string(pid_path)
-        .expect("descendant pid handshake")
-        .parse()
-        .expect("descendant pid");
-    let deadline = Instant::now() + Duration::from_secs(2);
-    loop {
-        match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return,
-            Ok(stat) => {
-                let state = stat
-                    .rsplit_once(')')
-                    .and_then(|(_, fields)| fields.split_whitespace().next())
-                    .expect("process state in stat");
-                if state == "Z" {
-                    return;
-                }
-            }
-            Err(error) => panic!("could not observe descendant process: {error}"),
-        }
-        if Instant::now() >= deadline {
-            let _ = unsafe { libc::kill(pid as i32, libc::SIGKILL) };
-            panic!("descendant process {pid} remained live after runner return");
-        }
-        sleep(Duration::from_millis(10));
-    }
-}
+use std::os::fd::AsRawFd;
 
 fn assert_descendant_writes_match_capture(output: &std::process::Output, path: &std::path::Path) {
     let captured = String::from_utf8_lossy(&output.stdout)
@@ -162,6 +207,63 @@ fn assert_descendant_writes_match_capture(output: &std::process::Output, path: &
         "captured write {captured}, heartbeat {final_heartbeat}"
     );
     eprintln!("descendant write ordering: captured={captured}, final heartbeat={final_heartbeat}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn test_process_runner_descendant_exit_token_stops_ready_child() {
+    let directory = tempfile::tempdir().expect("temp directory");
+    let heartbeat = directory.path().join("heartbeat");
+    let cleanup = DescendantCleanup::new(directory.path());
+    let mut command = helper("heartbeat");
+    command.env(HEARTBEAT, &heartbeat);
+    cleanup.configure(&mut command);
+    let mut child = command.spawn().expect("spawn controlled descendant");
+    cleanup
+        .wait_until_ready()
+        .expect("descendant ready handshake");
+    wait_for_heartbeat(&heartbeat);
+
+    drop(cleanup);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline {
+        if child
+            .try_wait()
+            .expect("poll controlled descendant")
+            .is_some()
+        {
+            return;
+        }
+        sleep(Duration::from_millis(10));
+    }
+    panic!("ready descendant did not stop after its exit token was revoked");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn test_process_runner_missing_ready_handshake_fails_within_bound() {
+    let directory = tempfile::tempdir().expect("temp directory");
+    let cleanup = DescendantCleanup::new(directory.path());
+    let outside_sentinel = tempfile::NamedTempFile::new().expect("outside sentinel");
+    let started = Instant::now();
+
+    let error = cleanup
+        .wait_until_ready()
+        .expect_err("missing ready marker is an error");
+    assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "handshake wait is bounded"
+    );
+    drop(cleanup);
+    assert!(
+        !directory.path().join("exit-token").exists(),
+        "cleanup revoked own exit token"
+    );
+    assert!(
+        outside_sentinel.path().exists(),
+        "cleanup left unrelated file untouched"
+    );
 }
 
 #[test]
@@ -201,11 +303,16 @@ fn test_process_runner_helper() {
             let path = std::env::var_os(HEARTBEAT).expect("heartbeat path");
             let mut child = helper("heartbeat");
             child.env(HEARTBEAT, &path);
-            if let Some(pid_path) = std::env::var_os(DESCENDANT_PID) {
-                child.env(DESCENDANT_PID, pid_path);
-            }
             let mut child = child.spawn().expect("spawn heartbeat child");
             std::thread::spawn(move || child.wait().expect("reap heartbeat child"));
+            #[cfg(target_os = "linux")]
+            {
+                let ready_marker = std::path::PathBuf::from(
+                    std::env::var_os(READY_MARKER).expect("ready marker path"),
+                );
+                wait_for_ready_marker(&ready_marker).expect("descendant ready handshake");
+            }
+            #[cfg(not(target_os = "linux"))]
             wait_for_heartbeat(std::path::Path::new(&path));
             println!("partial output marker");
             loop {
@@ -215,29 +322,52 @@ fn test_process_runner_helper() {
         "parent-exits" => {
             let path = std::env::var_os(HEARTBEAT).expect("heartbeat path");
             let mut child = helper("heartbeat");
-            let mut child = child
-                .env(HEARTBEAT, &path)
-                .envs(
-                    std::env::var_os(DESCENDANT_PID)
-                        .into_iter()
-                        .map(|pid_path| (DESCENDANT_PID, pid_path)),
-                )
-                .spawn()
-                .expect("spawn heartbeat child");
+            child.env(HEARTBEAT, &path);
+            let mut child = child.spawn().expect("spawn heartbeat child");
             std::thread::spawn(move || child.wait().expect("reap heartbeat child"));
-            let deadline = Instant::now() + Duration::from_secs(2);
-            while !std::path::Path::new(&path).exists() && Instant::now() < deadline {
-                sleep(Duration::from_millis(10));
+            #[cfg(target_os = "linux")]
+            {
+                let ready_marker = std::path::PathBuf::from(
+                    std::env::var_os(READY_MARKER).expect("ready marker path"),
+                );
+                wait_for_ready_marker(&ready_marker).expect("descendant ready handshake");
             }
-            assert!(std::path::Path::new(&path).exists(), "heartbeat child started");
+            #[cfg(not(target_os = "linux"))]
+            wait_for_heartbeat(std::path::Path::new(&path));
         }
         "heartbeat" => {
             let path = std::env::var_os(HEARTBEAT).expect("heartbeat path");
-            if let Some(pid_path) = std::env::var_os(DESCENDANT_PID) {
-                std::fs::write(pid_path, std::process::id().to_string()).expect("write descendant pid");
-            }
+            #[cfg(target_os = "linux")]
+            let alive: (std::path::PathBuf, std::fs::File, Instant) = {
+                let exit_token = std::env::var_os(EXIT_TOKEN).expect("exit token path");
+                let alive_lock = std::env::var_os(ALIVE_LOCK).expect("alive lock path");
+                let ready_marker = std::env::var_os(READY_MARKER).expect("ready marker path");
+                let lock = std::fs::OpenOptions::new()
+                    .create(true)
+                    .truncate(false)
+                    .read(true)
+                    .write(true)
+                    .open(alive_lock)
+                    .expect("open descendant alive lock");
+                // SAFETY: this child owns the opened descriptor and holds the lock until exit.
+                assert_eq!(
+                    unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) },
+                    0,
+                    "lock descendant identity"
+                );
+                std::fs::write(ready_marker, b"ready").expect("publish descendant ready marker");
+                (
+                    exit_token.into(),
+                    lock,
+                    Instant::now() + Duration::from_secs(8),
+                )
+            };
             let mut count = 0_u64;
             loop {
+                #[cfg(target_os = "linux")]
+                if !alive.0.exists() || Instant::now() >= alive.2 {
+                    return;
+                }
                 count += 1;
                 println!("descendant write {count}");
                 std::io::Write::flush(&mut std::io::stdout()).expect("flush descendant output");
@@ -251,14 +381,22 @@ fn test_process_runner_helper() {
 
 #[test]
 fn test_process_runner_preserves_success_and_nonzero_output() {
-    let output =
-        run_with_timeout(&mut helper("normal"), Duration::from_secs(2), "normal helper").expect("successful helper");
+    let output = run_with_timeout(
+        &mut helper("normal"),
+        Duration::from_secs(2),
+        "normal helper",
+    )
+    .expect("successful helper");
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("fixed stdout marker"));
     assert!(String::from_utf8_lossy(&output.stderr).contains("fixed stderr marker"));
 
-    let output = run_with_timeout(&mut helper("failure"), Duration::from_secs(2), "failure helper")
-        .expect("nonzero helper is still an output");
+    let output = run_with_timeout(
+        &mut helper("failure"),
+        Duration::from_secs(2),
+        "failure helper",
+    )
+    .expect("nonzero helper is still an output");
     assert_eq!(output.status.code(), Some(23));
 }
 
@@ -271,16 +409,24 @@ fn test_process_runner_rejects_success_observed_after_deadline() {
     )
     .expect("completion before deadline");
     assert!(near.status.success());
-    let late = run_with_timeout(&mut helper("late-success"), Duration::from_millis(100), "late success")
-        .expect_err("completion after deadline must time out");
+    let late = run_with_timeout(
+        &mut helper("late-success"),
+        Duration::from_millis(100),
+        "late success",
+    )
+    .expect_err("completion after deadline must time out");
     assert_eq!(late.kind(), io::ErrorKind::TimedOut);
     assert!(late.to_string().contains("late output marker"), "{late}");
 }
 
 #[test]
 fn test_process_runner_handles_large_output_without_pipe_deadlock() {
-    let output = run_with_timeout(&mut helper("volume"), Duration::from_secs(3), "large output helper")
-        .expect("large output helper");
+    let output = run_with_timeout(
+        &mut helper("volume"),
+        Duration::from_secs(3),
+        "large output helper",
+    )
+    .expect("large output helper");
     assert!(output.status.success());
     assert!(output.stdout.len() >= 8192 * 32);
     assert!(output.stderr.len() >= 8192 * 32);
@@ -301,8 +447,12 @@ fn test_process_runner_handles_large_output_without_pipe_deadlock() {
 #[test]
 fn test_process_runner_times_out_with_context_and_partial_output() {
     let started = Instant::now();
-    let error = run_with_timeout(&mut helper("hang"), Duration::from_millis(300), "unique helper context")
-        .expect_err("helper should time out");
+    let error = run_with_timeout(
+        &mut helper("hang"),
+        Duration::from_millis(300),
+        "unique helper context",
+    )
+    .expect_err("helper should time out");
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
     let message = error.to_string();
     assert!(message.contains("unique helper context"), "{message}");
@@ -313,37 +463,43 @@ fn test_process_runner_times_out_with_context_and_partial_output() {
 fn assert_process_runner_timeout_stops_grandchild() {
     let directory = tempfile::tempdir().expect("temp directory");
     let heartbeat = directory.path().join("heartbeat");
-    let pid_path = directory.path().join("descendant.pid");
     #[cfg(target_os = "linux")]
-    let mut cleanup = DescendantCleanup {
-        pid_path: pid_path.clone(),
-        armed: true,
-    };
+    let cleanup = DescendantCleanup::new(directory.path());
     let mut command = helper("grandparent");
-    command.env(HEARTBEAT, &heartbeat).env(DESCENDANT_PID, &pid_path);
-    let error = run_with_timeout(&mut command, Duration::from_millis(300), "grandchild context")
-        .expect_err("helper should time out");
+    command.env(HEARTBEAT, &heartbeat);
+    #[cfg(target_os = "linux")]
+    cleanup.configure(&mut command);
+    let error = run_with_timeout(
+        &mut command,
+        Duration::from_millis(300),
+        "grandchild context",
+    )
+    .expect_err("helper should time out");
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-    assert_heartbeat_stopped(&heartbeat);
     #[cfg(target_os = "linux")]
     {
-        assert_descendant_exited(&pid_path);
-        cleanup.disarm();
+        cleanup
+            .wait_until_ready()
+            .expect("ready handshake before timeout");
+        wait_for_heartbeat(&heartbeat);
+        assert_heartbeat_stopped(&heartbeat);
+        // Timeout cleanup should release the descendant lock before returning.
+        cleanup.assert_lock_released();
     }
+    #[cfg(not(target_os = "linux"))]
+    assert_heartbeat_stopped(&heartbeat);
 }
 
 #[test]
 fn test_process_runner_cleans_grandchild_after_parent_exits() {
     let directory = tempfile::tempdir().expect("temp directory");
     let heartbeat = directory.path().join("heartbeat");
-    let pid_path = directory.path().join("descendant.pid");
     #[cfg(target_os = "linux")]
-    let mut cleanup = DescendantCleanup {
-        pid_path: pid_path.clone(),
-        armed: true,
-    };
+    let cleanup = DescendantCleanup::new(directory.path());
     let mut command = helper("parent-exits");
-    command.env(HEARTBEAT, &heartbeat).env(DESCENDANT_PID, &pid_path);
+    command.env(HEARTBEAT, &heartbeat);
+    #[cfg(target_os = "linux")]
+    cleanup.configure(&mut command);
     let output = run_with_timeout(&mut command, Duration::from_secs(3), "parent exits first")
         .expect("parent exits normally and owned grandchild is cleaned");
     assert!(output.status.success());
@@ -352,8 +508,10 @@ fn test_process_runner_cleans_grandchild_after_parent_exits() {
     assert_descendant_writes_match_capture(&output, &heartbeat);
     #[cfg(target_os = "linux")]
     {
-        assert_descendant_exited(&pid_path);
-        cleanup.disarm();
+        cleanup
+            .wait_until_ready()
+            .expect("ready handshake before runner return");
+        cleanup.assert_lock_released();
     }
 }
 
