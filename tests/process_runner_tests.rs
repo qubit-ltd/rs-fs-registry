@@ -151,19 +151,13 @@ impl DescendantCleanup {
 fn publish_heartbeat(path: &std::path::Path, sequence: u64) -> io::Result<()> {
     use std::io::Write;
 
-    let directory = path.parent().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "heartbeat path has no parent directory",
-        )
-    })?;
+    let directory = path
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "heartbeat path has no parent directory"))?;
     let mut record = tempfile::NamedTempFile::new_in(directory).map_err(|error| {
         io::Error::new(
             error.kind(),
-            format!(
-                "create heartbeat record in {}: {error}",
-                directory.display()
-            ),
+            format!("create heartbeat record in {}: {error}", directory.display()),
         )
     })?;
     write!(record, "{sequence}").map_err(|error| {
@@ -236,14 +230,8 @@ fn test_process_runner_heartbeat_publication_error_identifies_path() {
     let error = publish_heartbeat(&heartbeat, 1).expect_err("publishing over a directory fails");
     let message = error.to_string();
     assert!(message.contains("publish heartbeat"), "{message}");
-    assert!(
-        message.contains(&heartbeat.display().to_string()),
-        "{message}"
-    );
-    assert!(
-        heartbeat.is_dir(),
-        "failed publication left destination unchanged"
-    );
+    assert!(message.contains(&heartbeat.display().to_string()), "{message}");
+    assert!(heartbeat.is_dir(), "failed publication left destination unchanged");
 }
 
 #[cfg(target_os = "linux")]
