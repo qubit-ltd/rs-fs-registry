@@ -90,8 +90,10 @@ inherent methods instead of creating another set of free functions.
 
 Async entry points are ordinary functions accepting owned inputs and returning
 `impl Future<Output = FileSystemRegistryResult<AsyncFileSystemResolution>> + Send + 'static`.
-They validate and capture provider snapshots before returning. Factory creation starts
-when the future is polled. An unpolled future can be dropped without creating a provider.
+They validate and capture provider snapshots before returning. When the future is
+polled, it invokes `AsyncServiceProvider::create_configured` and polls the future
+that method creates. A panic from either operation propagates during that poll.
+An unpolled future can be dropped without creating a provider.
 
 The future owns its configuration and provider handles, can outlive the registry,
 and holds no catalog lock while awaiting creation. This API neither borrows secret-bearing
@@ -189,9 +191,11 @@ local filesystems can have identical canonical URIs but different authority and 
 `FileSystemConfig` contains a `ConnectionUri` with its parse-time redaction-policy
 snapshot, optional selection, non-sensitive options/metadata, and optional
 `CredentialRef`. Credential checks combine that captured policy with the
-standard sensitivity floor. Username-only userinfo such as
-`s3://reports-user@bucket/key` is allowed. Invalid or incomplete URI inspection
-is conservatively treated as secret-bearing.
+standard sensitivity floor. Under the standard URI policy, complete inspection
+permits username-only userinfo such as `s3://reports-user@bucket/key` only when
+no other sensitive component is present. An explicit URI policy may classify
+usernames as sensitive. Invalid or incomplete URI inspection is conservatively
+treated as secret-bearing.
 
 `NonSensitiveMetadata` validates keys against the standard sensitivity policy;
 values are retained unchanged and can be accessed only through explicit reads.
@@ -203,7 +207,9 @@ Any detected embedded secret plus an external reference returns
 `CredentialSourceConflict` before creation. There are no provider-specific exceptions.
 Future support for multiple credential roles would require an explicit policy first.
 The stable `reason_code()` is `credential_source_conflict`, with no payload or source.
-Username-only userinfo is allowed with a reference because it contains no secret.
+Under the standard URI policy, username-only userinfo can coexist with a
+reference only after complete inspection confirms that no other sensitive
+component is present. An explicit policy may classify the username as sensitive.
 
 `CredentialRef` carries profile/environment/provider names, never actual secret values.
 Providers may temporarily access connection input through explicitly named controlled
@@ -309,7 +315,10 @@ Example versions come from manifest dependencies and
 appendix Rust blocks are complete programs. The six checked documents include both
 bilingual async appendices. Their full async programs are marked
 `<!-- registry-example: async -->` and run with an explicit minimal async dependency
-set. Short guide examples use `rust,no_run`: they compile but are not executed.
+set. Examples tagged `local` are excluded from both the source runner and the
+publication checker because they require the sibling local-provider workspace;
+review them manually against that workspace. Short guide examples use `rust,no_run`:
+they compile but are not executed.
 Unknown directives and unclosed fences fail. Programs run in separate working
 directories and prepare their own input files.
 

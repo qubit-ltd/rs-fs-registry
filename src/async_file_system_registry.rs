@@ -253,12 +253,17 @@ impl AsyncFileSystemRegistry {
     ///
     /// Validation and provider snapshotting occur before this method returns;
     /// the resulting future owns both the configuration and snapshot.
-    /// Service creation through `create_configured_async` begins when the
-    /// returned future is polled.
+    /// When the returned future is polled, it invokes the SPI provider's
+    /// `AsyncServiceProvider::create_configured` method and polls the future
+    /// that method creates. A panic from either operation propagates from that
+    /// poll.
     /// When an external credential reference is present, credential validation
     /// uses the URI policy snapshot captured at parse time and the standard
-    /// sensitivity floor. Username-only userinfo is allowed; invalid or
-    /// incomplete inspection is conservatively treated as an embedded secret.
+    /// sensitivity floor. Under the standard URI policy, complete inspection
+    /// permits username-only userinfo only when no other sensitive component
+    /// is present. An explicit policy may classify usernames as sensitive;
+    /// invalid or incomplete inspection is conservatively treated as an
+    /// embedded secret.
     ///
     /// # Parameters
     ///
@@ -278,8 +283,9 @@ impl AsyncFileSystemRegistry {
     ///
     /// # Panics
     ///
-    /// A panic from `create_configured_async` or its returned future propagates
-    /// when the returned future is polled; it does not trigger fallback.
+    /// A panic from `AsyncServiceProvider::create_configured` or the future it
+    /// creates propagates when the returned future is polled; it does not
+    /// trigger fallback.
     /// Inventory submission factories have already run during
     /// `from_inventory`.
     #[inline]
@@ -313,8 +319,9 @@ impl AsyncFileSystemRegistry {
     ///
     /// # Panics
     ///
-    /// Panics from `create_configured_async` or its returned future propagate
-    /// when the returned future is polled; they do not trigger fallback.
+    /// Panics from `AsyncServiceProvider::create_configured` or the future it
+    /// creates propagate when the returned future is polled; they do not
+    /// trigger fallback.
     /// Inventory submission factories have already run during
     /// `from_inventory`.
     #[inline]

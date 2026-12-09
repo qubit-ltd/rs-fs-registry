@@ -61,8 +61,11 @@ pub enum FileSystemRegistryError {
     ///
     /// The registry detects embedded URI secrets using the policy snapshot
     /// captured when the URI was parsed and the standard sensitivity floor.
-    /// Username-only userinfo is allowed. If inspection is invalid or cannot
-    /// complete, the registry conservatively treats the URI as secret-bearing.
+    /// Under the standard URI policy, complete inspection permits username-only
+    /// userinfo only when no other sensitive component is present. An explicit
+    /// policy may classify usernames as sensitive. If inspection is invalid or
+    /// cannot complete, the registry conservatively treats the URI as
+    /// secret-bearing.
     /// This error is returned before a provider factory is called.
     ///
     /// [`Self::reason_code`] always returns `credential_source_conflict` for
@@ -266,8 +269,11 @@ impl Error for FileSystemRegistryError {
     ///
     /// # Returns
     ///
-    /// `Some` with the underlying registration, selection, resolution, or
-    /// creation error; `None` for configuration and selection-conflict errors.
+    /// `Some` with the underlying registration, inventory, selection,
+    /// resolution, or creation error; `None` for configuration and
+    /// selection-conflict errors. With `inventory`, the inventory source is
+    /// available as a typed
+    /// [`qubit_spi::error::ProviderInventoryBuildError`].
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::InvalidConfiguration { .. } => None,
@@ -391,8 +397,13 @@ impl From<FileSystemRegistryError> for FsError {
                 (FsErrorKind::Conflict, "filesystem provider registration failed", None)
             }
             #[cfg(feature = "inventory")]
-            FileSystemRegistryError::InventoryBuild(_) => {
-                (FsErrorKind::Conflict, "filesystem inventory registration failed", None)
+            FileSystemRegistryError::InventoryBuild(build_error) => {
+                let message = if build_error.registration_error().is_some() {
+                    "filesystem inventory registration conflict"
+                } else {
+                    "filesystem inventory submission source is ambiguous"
+                };
+                (FsErrorKind::Conflict, message, None)
             }
             FileSystemRegistryError::Selection(_) => (
                 FsErrorKind::InvalidUri,

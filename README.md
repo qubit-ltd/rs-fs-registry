@@ -118,10 +118,13 @@ feature set continues to use explicit registration.
 embedded-secret/external-reference combinations fail before provider creation.
 `CredentialRef` identifies a source; never store secret values in it.
 
-Credential detection uses the redaction policy snapshot captured when the
-`ConnectionUri` is parsed together with the standard sensitivity floor. A
-username alone (for example, `s3://reports-user@bucket/key`) is allowed; invalid
-or incomplete inspection is treated conservatively as secret-bearing.
+Credential detection uses the redaction-policy snapshot captured at URI parse
+time and also applies the standard sensitivity floor.
+Under the standard URI policy, complete inspection permits username-only userinfo
+(for example, `s3://reports-user@bucket/key`) only when no other sensitive
+component is present. An explicit URI policy may classify usernames as
+sensitive. Invalid or incomplete inspection is treated conservatively as
+secret-bearing.
 Metadata keys are checked against the standard sensitivity policy, while values
 are retained and exposed only by explicit reads. Providers must return a
 credential-free canonical URI with clean location information.
@@ -176,6 +179,11 @@ appendices. Run it on the exact source state intended for release. The
 that archive's own Rustdoc and Markdown examples; it does not validate this
 checkout's candidate Markdown. Both modes resolve dependencies from crates.io
 and fail without local-source fallback.
+
+Markdown examples tagged `local` are excluded from both the source-integrated
+runner and the publication checker because they require the sibling local-provider
+workspace. Review those examples manually against that workspace; automated
+example checks cover the non-`local` groups.
 
 The published `0.8.2` line has a working documented combination with
 `qubit-fs` 0.3.3 and `qubit-fs-local` 0.11.2. The current 0.8.3 source candidate
