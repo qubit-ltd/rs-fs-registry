@@ -92,7 +92,7 @@ fn bounded_child_cleanup_with(
     )
 }
 
-fn bounded_child_cleanup(child: &mut Child, deadline: Instant, final_wait: Duration) -> String {
+pub(crate) fn bounded_child_cleanup(child: &mut Child, deadline: Instant, final_wait: Duration) -> String {
     let child = std::cell::RefCell::new(child);
     bounded_child_cleanup_with(
         deadline,

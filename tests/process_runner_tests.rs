@@ -13,6 +13,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 use crate::support::process_runner::PollObservation;
+use crate::support::process_runner::bounded_child_cleanup;
 use crate::support::process_runner::poll_observation;
 use crate::support::process_runner::run_with_timeout;
 
@@ -245,9 +246,9 @@ fn test_process_runner_descendant_exit_token_stops_ready_child() {
     cleanup.configure(&mut command);
     let mut child = command.spawn().expect("spawn controlled descendant");
     if let Err(error) = cleanup.wait_until_ready(&heartbeat) {
-        let _ = child.kill();
-        let reap = child.wait();
-        panic!("descendant ready handshake failed: {error}; child reap: {reap:?}");
+        drop(cleanup);
+        let cleanup = bounded_child_cleanup(&mut child, Instant::now(), Duration::from_secs(2));
+        panic!("descendant ready handshake failed: {error}; {cleanup}");
     }
 
     drop(cleanup);
@@ -260,36 +261,13 @@ fn test_process_runner_descendant_exit_token_stops_ready_child() {
             }
             Ok(None) => sleep(Duration::from_millis(10)),
             Err(poll_error) => {
-                let kill_outcome = child.kill();
-                let reap_deadline = Instant::now() + Duration::from_secs(2);
-                let mut last_reap_poll_error = None;
-                let reap_outcome = loop {
-                    match child.try_wait() {
-                        Ok(Some(status)) => break format!("reaped with exit status {status}"),
-                        Ok(None) if Instant::now() < reap_deadline => {
-                            sleep(Duration::from_millis(10));
-                        }
-                        Ok(None) => break "timed out waiting to reap child".to_owned(),
-                        Err(error) if Instant::now() < reap_deadline => {
-                            last_reap_poll_error = Some(error);
-                            sleep(Duration::from_millis(10));
-                        }
-                        Err(error) => {
-                            break format!("reap polling failed: {error}; last error: {last_reap_poll_error:?}");
-                        }
-                    }
-                };
-                let final_kill_outcome = child.kill();
-                let final_wait_outcome = child.wait();
-                panic!(
-                    "polling controlled descendant failed: {poll_error}; kill outcome: {kill_outcome:?}; reap outcome: {reap_outcome}; final kill outcome: {final_kill_outcome:?}; final wait outcome: {final_wait_outcome:?}"
-                );
+                let cleanup = bounded_child_cleanup(&mut child, Instant::now(), Duration::from_secs(2));
+                panic!("polling controlled descendant failed: {poll_error}; {cleanup}");
             }
         }
     }
-    let _ = child.kill();
-    let status = child.wait().expect("reap controlled descendant after timeout");
-    panic!("ready descendant timed out after exit token revocation; killed child: {status}");
+    let cleanup = bounded_child_cleanup(&mut child, Instant::now(), Duration::from_secs(2));
+    panic!("ready descendant timed out after exit token revocation; {cleanup}");
 }
 
 #[cfg(target_os = "linux")]
@@ -411,11 +389,13 @@ fn test_process_runner_helper() {
             let mut count = 0_u64;
             loop {
                 #[cfg(target_os = "linux")]
-                if !alive.0.exists() {
-                    return;
-                }
-                if Instant::now() >= alive.2 {
-                    panic!("descendant exit token was not revoked within eight seconds");
+                {
+                    if !alive.0.exists() {
+                        return;
+                    }
+                    if Instant::now() >= alive.2 {
+                        panic!("descendant exit token was not revoked within eight seconds");
+                    }
                 }
                 count += 1;
                 println!("descendant write {count}");
