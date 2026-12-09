@@ -318,8 +318,10 @@ impl FileSystemRegistry {
     ///
     /// # Panics
     ///
-    /// Propagates a panic from a provider factory. A panic does not trigger
-    /// fallback to another provider.
+    /// Propagates a panic from the selected synchronous service provider's
+    /// `create_configured` call. Inventory submission factories run while
+    /// [`Self::from_inventory`] assembles the registry. A panic does not
+    /// trigger fallback to another provider.
     #[inline]
     pub fn resolve_selected_config(
         &self,
@@ -348,8 +350,10 @@ impl FileSystemRegistry {
     ///
     /// # Panics
     ///
-    /// Propagates provider factory panics as described for
-    /// [`Self::resolve_selected_config`]; they do not trigger fallback.
+    /// Propagates a panic from the selected synchronous service provider's
+    /// `create_configured` call. Inventory submission factories run while
+    /// [`Self::from_inventory`] assembles the registry. A panic does not
+    /// trigger fallback to another provider.
     #[inline]
     pub fn resolve_default_config(&self, config: &FileSystemConfig) -> FileSystemRegistryResult<FileSystemResolution> {
         validate_credentials(config)?;
