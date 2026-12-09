@@ -127,11 +127,18 @@ sensitive. Invalid or incomplete inspection is treated conservatively as
 secret-bearing.
 Metadata keys are checked against the standard sensitivity policy, while values
 are retained and exposed only by explicit reads. Providers must return a
-credential-free canonical URI with clean location information.
+canonical URI with provider-specific sensitive fields removed. The registry
+does not infer those fields. Use `Uri::parse` for the
+standard URI policy; pass an explicit stricter policy to
+`Uri::parse_with_policy` when constructing the canonical URI. `ConnectionUri`
+can likewise capture an explicit policy with `ConnectionUri::parse_with_policy`.
+The standard sensitivity policy remains a floor.
 
-Resolution validates declared properties; it does not prove a file exists.
-Providers own URI decoding and storage operations. A canonical URI is scoped to
-the returned filesystem and is not a cross-provider identity or a sufficient cache key.
+Resolution validates declared path properties and checks that the canonical
+URI scheme is advertised by the returned filesystem facade; it does not prove a
+file exists or rederive provider-specific URI-to-path semantics. The provider
+owns URI decoding and storage operations. A canonical URI is scoped to the
+returned filesystem and is not a cross-provider identity or a sufficient cache key.
 
 Error `Display`/`Debug` use the immutable `Redactor::standard()` policy and do
 not recursively format provider sources. Use `reason_code()` and typed errors
@@ -207,7 +214,11 @@ python3 scripts/check_published_docs.py . --mode published
 
 That mode resolves the declared dependencies from crates.io and checks the
 published archive, default and all-feature doctests, and that archive's shipped
-Markdown examples. It uses no sibling overrides and fails without fallback when
+Markdown examples. The runner reads six documents: both READMEs, both user guides,
+and both async-resolution appendices. Non-`local` executable examples are checked
+automatically; `rust,no_run` examples compile without execution, while `local`
+examples are skipped and require manual checking. It uses no sibling overrides
+and fails without fallback when
 a required release is unavailable or a dependency resolves outside crates.io.
 Run candidate mode on the exact release ref before publishing. The result records
 the source digest and resolved package versions. Failed runs preserve separate

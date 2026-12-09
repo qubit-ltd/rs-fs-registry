@@ -90,10 +90,11 @@ inherent methods instead of creating another set of free functions.
 
 Async entry points are ordinary functions accepting owned inputs and returning
 `impl Future<Output = FileSystemRegistryResult<AsyncFileSystemResolution>> + Send + 'static`.
-They validate and capture provider snapshots before returning. When the future is
-polled, it invokes `AsyncServiceProvider::create_configured` and polls the future
-that method creates. A panic from either operation propagates during that poll.
-An unpolled future can be dropped without creating a provider.
+They validate and capture provider snapshots before returning; preflight errors
+are yielded by the future without calling a provider. Only a valid snapshot
+starts `AsyncServiceProvider::create_configured` when the future is polled, then
+polls the future that method creates. A panic from either operation propagates
+during that poll. An unpolled future can be dropped without creating a provider.
 
 The future owns its configuration and provider handles, can outlive the registry,
 and holds no catalog lock while awaiting creation. This API neither borrows secret-bearing
@@ -205,6 +206,10 @@ credential references instead.
 
 Any detected embedded secret plus an external reference returns
 `CredentialSourceConflict` before creation. There are no provider-specific exceptions.
+For canonical output, `Uri::parse` applies the standard sensitivity policy; pass
+an explicit stricter policy to `Uri::parse_with_policy` when needed. The standard
+policy remains a floor, and providers must remove sensitive fields specific to
+their URI format before constructing the canonical URI.
 Future support for multiple credential roles would require an explicit policy first.
 The stable `reason_code()` is `credential_source_conflict`, with no payload or source.
 Under the standard URI policy, username-only userinfo can coexist with a
@@ -213,8 +218,9 @@ component is present. An explicit policy may classify the username as sensitive.
 
 `CredentialRef` carries profile/environment/provider names, never actual secret values.
 Providers may temporarily access connection input through explicitly named controlled
-APIs, then must return credential-free canonical URIs with clean location information.
-Secrets cannot enter properties,
+APIs, then must remove provider-specific sensitive fields before returning canonical
+URIs. Construct them with `Uri::parse` under the standard policy, or pass an explicit
+policy to `Uri::parse_with_policy`; the standard policy remains a floor. Secrets cannot enter properties,
 ordinary error formatting, or implicit serialization. Config clones retain protected
 values; normal formatting delegates to redacting components. `ConnectionUri` is not
 an ordinary cache key or a raw-string getter/deref abstraction.
@@ -315,10 +321,12 @@ Example versions come from manifest dependencies and
 appendix Rust blocks are complete programs. The six checked documents include both
 bilingual async appendices. Their full async programs are marked
 `<!-- registry-example: async -->` and run with an explicit minimal async dependency
-set. Examples tagged `local` are excluded from both the source runner and the
-publication checker because they require the sibling local-provider workspace;
-review them manually against that workspace. Short guide examples use `rust,no_run`:
-they compile but are not executed.
+set. The Markdown runner reads six documents: both READMEs, both user guides,
+and both async-resolution appendices. Executable examples in non-`local` groups
+are checked automatically. Examples tagged `local` are excluded from both the
+source runner and publication checker because they require the sibling
+local-provider workspace; review them manually against that workspace. Short
+guide examples use `rust,no_run`: they compile but are not executed.
 Unknown directives and unclosed fences fail. Programs run in separate working
 directories and prepare their own input files.
 

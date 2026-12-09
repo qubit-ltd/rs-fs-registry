@@ -40,10 +40,11 @@ selection and candidate handles together under one catalog snapshot, then create
 providers outside the lock. Later registration/default changes affect later snapshots.
 Existing sync or async resolutions keep their candidates even if the originating
 registry is cloned, changed or dropped. Request a new resolution to observe new state.
-Async snapshots are captured when the method returns its future, not on first poll.
-When the returned future is polled, it invokes
-`AsyncServiceProvider::create_configured` and polls the future that method creates;
-a panic from either operation propagates from that poll.
+Async preflight validation and provider snapshotting happen when the method returns
+its future. Preflight errors are yielded by that future without calling a provider.
+Only a valid snapshot invokes `AsyncServiceProvider::create_configured` when polled,
+then polls the future that method creates; a panic from either operation propagates
+from that poll.
 
 ## 4. Failure Classification and Fallback
 
@@ -64,11 +65,14 @@ A returned identity mismatch is InitializationFailed/ProviderContractViolation.
 
 ## 5. Canonical URI Scope
 
-The canonical URI is the selected provider's credential-free location for this
-resolution, distinct from the connection input. Providers establish URI/path semantics.
-`try_new` checks path constraints/semantics/limits and requires the returned facade to
-advertise the canonical scheme; an empty scheme list fails. The `Uri` type ensures its
-safe structure. Providers own authority and path normalization and capability semantics.
+The canonical URI is the selected provider's safe location for this resolution,
+distinct from the connection input. Providers establish URI/path semantics and
+remove sensitive fields specific to their own URI format. `Uri::parse` applies
+the standard sensitivity policy; applications can pass an explicit stricter
+policy to `Uri::parse_with_policy`, with the standard policy remaining a floor.
+`try_new` checks decoded path constraints/semantics/limits and requires the
+returned facade to advertise the canonical scheme; an empty scheme list fails.
+Providers own authority and path normalization and capability semantics.
 
 The canonical URI is not a universal normalization or cross-provider global identity.
 Two rooted providers can return the same URI for different files. It can correlate
@@ -128,9 +132,11 @@ cargo add qubit-fs-local@=0.11.2 --features registry
 
 Candidate examples use the sibling source workspace. The ordinary source
 workflow checks the checkout; the manual published-consumption workflow checks
-the latest published archive and its shipped Markdown. Examples tagged `local`
-are skipped by both source and publication runners because they require the
-sibling local-provider workspace; review those examples manually against that
-workspace.
+the latest published archive and its shipped Markdown. Both runners read six
+documents: the two READMEs, two user guides, and two async-resolution appendices.
+Executable examples in non-`local` groups are checked automatically; `rust,no_run`
+examples compile without execution. Examples tagged `local` are skipped by both
+runners because they require the sibling local-provider workspace; review them
+manually against that workspace.
 
 [Design](file_system_registry_design.md) · [User guide](user_guide.md)

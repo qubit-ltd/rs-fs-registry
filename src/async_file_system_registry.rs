@@ -252,8 +252,9 @@ impl AsyncFileSystemRegistry {
     /// creation.
     ///
     /// Validation and provider snapshotting occur before this method returns;
-    /// the resulting future owns both the configuration and snapshot.
-    /// When the returned future is polled, it invokes the SPI provider's
+    /// the resulting future owns both the configuration and snapshot. Errors
+    /// from that preflight are yielded by the future without calling a provider.
+    /// Only a valid snapshot starts the SPI provider's
     /// `AsyncServiceProvider::create_configured` method and polls the future
     /// that method creates. A panic from either operation propagates from that
     /// poll.
@@ -272,7 +273,8 @@ impl AsyncFileSystemRegistry {
     /// # Returns
     ///
     /// A `Send + 'static` future yielding the configured asynchronous
-    /// filesystem, decoded path, and canonical URI.
+    /// filesystem, decoded path, and canonical URI. Preflight errors are yielded
+    /// by the future without calling a provider.
     ///
     /// # Errors
     ///
@@ -312,7 +314,9 @@ impl AsyncFileSystemRegistry {
     /// # Errors
     ///
     /// The returned future yields selection errors, an unavailable route, or
-    /// provider creation failures. The creation aggregate identifies attempted
+    /// provider creation failures. Preflight errors are yielded without calling
+    /// a provider; only a valid snapshot starts provider creation when polled.
+    /// The creation aggregate identifies attempted
     /// providers and the decisive failure. Because this entry point receives
     /// only a URI, it cannot supply an external credential reference, so
     /// credential-source conflict validation does not apply.
@@ -346,7 +350,8 @@ impl AsyncFileSystemRegistry {
     ///
     /// The returned future yields a structured error when credential sources
     /// or selections conflict, the selection is unavailable, or creation
-    /// fails.
+    /// fails. Preflight errors do not call a provider; a valid snapshot starts
+    /// provider creation when the future is polled.
     ///
     /// # Panics
     ///
@@ -377,7 +382,8 @@ impl AsyncFileSystemRegistry {
     /// # Errors
     ///
     /// The returned future yields the same errors as
-    /// [`Self::resolve_selected_config`].
+    /// [`Self::resolve_selected_config`]. Preflight errors do not call a
+    /// provider; a valid snapshot starts provider creation when polled.
     ///
     /// # Panics
     ///

@@ -54,10 +54,12 @@ These commands describe the 0.8.3 source candidate but cannot yet resolve from
 crates.io because `qubit-fs ^0.4` is not published. The examples below require
 the sibling source workspace; check them from this repository with
 `cargo test --locked --all-features --test integration_tests readme_examples_tests::test_shipped_markdown_rust_examples_run -- --nocapture`.
-Examples tagged `local` are skipped by both this source runner and the publication
-checker because they require the sibling local-provider workspace. Review those
-examples manually against that workspace; the automated runner checks the
-non-`local` groups.
+The Markdown runner reads six shipped documents: both READMEs, both user guides,
+and both async-resolution appendices. It automatically checks executable Rust
+examples in non-`local` groups. Examples tagged `local` are skipped by both the
+source runner and publication checker because they require the sibling
+local-provider workspace; review them manually against that workspace.
+`rust,no_run` examples are compile-only and are not executed.
 The currently published compatible line is registry 0.8.2, `qubit-fs` 0.3.3,
 and local provider 0.11.2. To install that older line instead, use:
 
@@ -241,9 +243,11 @@ errors retain ordered provider attempts and the decisive failure.
 
 Synchronous resolution calls the selected provider's `create_configured` while
 the method runs. Async resolution validates configuration and captures the
-provider snapshot before returning its future. When that future is polled, it
-calls `AsyncServiceProvider::create_configured` and polls the future returned by
-that method; a panic from the method or returned future propagates at that poll.
+provider snapshot before returning its future. Preflight errors are yielded by
+that future without a provider call. Only a valid snapshot starts
+`AsyncServiceProvider::create_configured` when the future is polled; it then polls
+the future returned by that method. A panic from either operation propagates at
+that poll.
 Inventory registration factories have already run
 inside `from_inventory` before it returns the registry; those are distinct
 from the service-creation calls made during resolution.
@@ -285,8 +289,12 @@ sensitive. An invalid component or inspection that exceeds its budget is
 conservatively treated as secret-bearing. `NonSensitiveMetadata` validates keys against the
 standard sensitivity policy, but retains values unchanged. Read values
 explicitly when needed and apply an output policy before logging them. Providers
-are responsible for returning canonical URIs with clean, credential-free
-location information.
+are responsible for removing provider-specific sensitive fields before
+returning canonical URIs; the registry cannot infer fields known only to a
+provider. `Uri::parse` applies the standard policy. To add application-specific
+classifications, pass the policy explicitly to `Uri::parse_with_policy`; the
+standard sensitivity floor still applies. `ConnectionUri` can capture an
+explicit policy with `ConnectionUri::parse_with_policy`.
 
 Register providers and choose the default during startup, then call `seal()`
 when configuration is complete. Clones share the sealed state. After sealing,
@@ -600,12 +608,15 @@ after `Unsupported` and `Unavailable`; `Never` always stops, and `OnAnyError`
 continues after every leaf failure. Named selections never fall back. Resolution
 errors raised before a provider is called do not create provider attempts.
 
-The canonical URI is the selected provider's credential-free location for this
-resolution. It is not a universal URI normalization or a replacement for the
-connection URI. Its scheme must be advertised by the returned filesystem
-facade; provider-specific authority, path normalization, and URI-to-path
-semantics remain the provider's responsibility. Do not treat it as a
-cross-provider global identity.
+The canonical URI is the selected provider's safe location for this resolution.
+The provider constructs it with `Uri::parse` under the standard sensitivity
+policy, or passes an explicit policy to `Uri::parse_with_policy`; the standard
+policy is always a floor. The provider must remove sensitive fields specific to
+its own URI format before parsing. The registry validates decoded path
+properties and checks that the URI scheme is advertised by the returned
+filesystem facade. It does not rederive provider-specific URI-to-path semantics.
+The canonical URI is not a universal normalization, a replacement for the
+connection URI, or a cross-provider identity.
 
 ## Troubleshooting
 

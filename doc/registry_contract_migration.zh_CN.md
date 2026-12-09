@@ -91,8 +91,10 @@ attempt。迁移时应根据分类和 selection policy 决定是否重试，不�
 - 只有标准 URI 策略下的完整检查确认不存在其他敏感成分时，canonical URI 才可保留仅含用户名的
   userinfo；显式策略将用户名分类为敏感时也不能保留。canonical URI 不含 password、credential-like
   query 或其他 secret；
-- `FileSystemResolution::try_new` 只验证 path 约束、limits，以及 canonical URI scheme
-  是否属于返回 filesystem facade 声明的 schemes；
+- 构造 canonical URI 时，`Uri::parse` 使用标准敏感度策略；如需应用额外分类，可显式传入
+  `Uri::parse_with_policy`，标准策略始终是不可削弱的底线。provider 必须移除只有自身 URI 格式才能识别的敏感字段；
+- `FileSystemResolution::try_new` 校验 decoded path 的约束、语义和 limits，并要求 canonical URI scheme
+  属于返回 filesystem facade 声明的 schemes；
 - authority、path 的规范化以及 capability 语义仍由 provider 定义；
 - canonical URI 不是所有 provider 通用的 URI 规范化，也不是跨 provider 的全局 identity。
 
@@ -138,16 +140,20 @@ scheme component 参与 selection；authority、userinfo、query 和原始 URI �
 `qubit-fs-local` 0.12、`qubit-local-files` 0.6.0 和 `qubit-spi` 0.14。当前已发布且
 可工作的组合是 registry 0.8.2、`qubit-fs` 0.3.3 与 `qubit-fs-local` 0.11.2。
 在标准 URI 策略下，只有检查完整且不存在其他敏感成分时，用户名才可与外部引用共存；显式策略可以
-将其分类为敏感。异步方法在返回 future 前取得快照；future 首次轮询时调用
-`AsyncServiceProvider::create_configured` 并轮询它创建的 future，任一操作 panic 都会在该次 poll 传播；
-返回身份不符按 InitializationFailed/ProviderContractViolation 分类。空 schemes 不能构造 resolution，
-URI 的安全结构由 `Uri` 类型保证。
+将其分类为敏感。异步方法在返回 future 前完成预检并取得快照；预检错误由 future 返回且不会调用 provider。
+只有快照有效时，future 首次轮询才调用 `AsyncServiceProvider::create_configured` 并轮询它创建的 future；
+任一操作 panic 都会在该次 poll 传播；
+返回身份不符按 InitializationFailed/ProviderContractViolation 分类。空 schemes 不能构造 resolution。
+`Uri::parse` 使用标准敏感度策略；额外分类通过 `Uri::parse_with_policy` 显式传入，标准策略始终是底线。
+provider 需要先移除自身 URI 格式中特有的敏感字段。
 
 先用 `python3 -m pip install -r requirements.txt` 安装 Python 依赖（Python 3.12+）。
 `python3 scripts/check_published_docs.py .` 默认检查当前候选归档和它的 Markdown；
 `python3 scripts/check_published_docs.py . --mode published` 则检查 crates.io 最新已发布归档及其自带 Markdown。
-当前候选因 crates.io 尚无 `qubit-fs ^0.4` 而无法通过依赖解析。标记为 `local` 的示例需要 sibling
-local-provider 工作区，因此源码 runner 与发布检查器都会跳过，须针对该工作区手工核对。该版本发布后，还须核验候选依赖图与
+当前候选因 crates.io 尚无 `qubit-fs ^0.4` 而无法通过依赖解析。两个 runner 都检查六份文档：中英文 README、
+用户指南和异步解析附录。非 `local` 分组中的可执行示例会自动检查，`rust,no_run` 示例只编译、不执行。
+标记为 `local` 的示例需要 sibling local-provider 工作区，因此两个 runner 都会跳过，须针对该工作区手工核对。
+该版本发布后，还须核验候选依赖图与
 local provider 0.12 的兼容性；旧的已发布组合不能证明兼容。候选检查通过后再考虑发布。
 
 历史首发背景：registry 0.8 尚未发布时，local provider 0.11 已依赖
