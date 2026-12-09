@@ -375,7 +375,7 @@ fn test_graph_checks_registry_features() {
     let generated_manifest_path = generated_manifest.path().join("Cargo.toml");
     std::fs::write(
         &generated_manifest_path,
-        "[package]\nname = 'filesystem-documentation-check'\nversion = '0.1.0'\n",
+        "[package]\nname = 'filesystem-documentation-check'\nversion = '0.1.0'\n\n[dependencies]\nqubit-fs-registry = '=0.8.2'\nexample-dependency = '=1.0.0'\n",
     )
     .expect("write generated example manifest");
     let dependency_manifest_path = generated_manifest.path().join("example-dependency/Cargo.toml");
@@ -393,14 +393,17 @@ fn test_graph_checks_registry_features() {
         "[package]\nname = 'qubit-fs-registry'\nversion = '0.8.2'\n",
     )
     .expect("write registry package manifest");
-    let local_registry_id = "qubit-fs-registry 0.8.3 (path+file:///registry)";
-    let registry_id = "qubit-fs-registry 0.8.2 (registry+https://github.com/rust-lang/crates.io-index)";
+    let local_registry_id = format!(
+        "path+file://{}#qubit-fs-registry@0.8.3",
+        root.canonicalize().expect("registry root exists").display()
+    );
+    let registry_id = "registry+https://github.com/rust-lang/crates.io-index#qubit-fs-registry@0.8.2";
     let example_id = format!(
-        "filesystem-documentation-check 0.1.0 (path+file://{})",
-        generated_manifest.path().display()
+        "path+file://{}#filesystem-documentation-check@0.1.0",
+        generated_manifest.path().canonicalize().expect("example directory exists").display()
     );
     let dependency_id =
-        "example-dependency 1.0.0 (registry+https://github.com/rust-lang/crates.io-index)";
+        "registry+https://github.com/rust-lang/crates.io-index#example-dependency@1.0.0";
     let base = |features: &[&str]| {
         serde_json::json!({
             "packages": [{"name":"qubit-fs-registry", "id":local_registry_id, "manifest_path":root.join("Cargo.toml").to_str().unwrap(), "source":null}],
@@ -414,7 +417,19 @@ fn test_graph_checks_registry_features() {
             {"name":"filesystem-documentation-check", "id":example_id, "manifest_path":generated_manifest_path.to_str().unwrap(), "source":null},
             {"name":"example-dependency", "id":dependency_id, "manifest_path":dependency_manifest_path.to_str().unwrap(), "source":"registry+https://github.com/rust-lang/crates.io-index"}
         ],
-        "resolve": {"nodes": [{"id":registry_id, "features":[], "dependencies":[]}]}
+        "resolve": {"nodes": [
+            {"id":registry_id, "features":[], "dependencies":[], "deps":[]},
+            {
+                "id":example_id,
+                "features":[],
+                "dependencies":[registry_id, dependency_id],
+                "deps":[
+                    {"name":"qubit_fs_registry", "pkg":registry_id, "dep_kinds":[{"kind":null,"target":null}]},
+                    {"name":"example_dependency", "pkg":dependency_id, "dep_kinds":[{"kind":null,"target":null}]}
+                ]
+            },
+            {"id":dependency_id, "features":[], "dependencies":[], "deps":[]}
+        ]}
     });
     let graph_options = GraphOptions {
         published: true,
@@ -446,12 +461,12 @@ fn test_graph_checks_registry_features() {
     let registry_example = serde_json::json!({
         "packages": [{
             "name":"qubit-fs-registry",
-            "id":"qubit-fs-registry 0.8.2 (registry+https://github.com/rust-lang/crates.io-index)",
+            "id":registry_id,
             "manifest_path":registry_manifest_path.to_str().unwrap(),
             "source":"registry+https://github.com/rust-lang/crates.io-index"
         }],
         "resolve": {"nodes": [{
-            "id":"qubit-fs-registry 0.8.2 (registry+https://github.com/rust-lang/crates.io-index)",
+            "id":registry_id,
             "features":[],
             "dependencies":[]
         }]}
