@@ -320,7 +320,7 @@ impl FileSystemRegistry {
     ///
     /// Propagates a panic from the selected synchronous service provider's
     /// `create_configured` call. Inventory submission factories run while
-    /// [`Self::from_inventory`] assembles the registry. A panic does not
+    /// `from_inventory` assembles the registry. A panic does not
     /// trigger fallback to another provider.
     #[inline]
     pub fn resolve_selected_config(
@@ -352,7 +352,7 @@ impl FileSystemRegistry {
     ///
     /// Propagates a panic from the selected synchronous service provider's
     /// `create_configured` call. Inventory submission factories run while
-    /// [`Self::from_inventory`] assembles the registry. A panic does not
+    /// `from_inventory` assembles the registry. A panic does not
     /// trigger fallback to another provider.
     #[inline]
     pub fn resolve_default_config(&self, config: &FileSystemConfig) -> FileSystemRegistryResult<FileSystemResolution> {
