@@ -64,6 +64,27 @@ fn helper(mode: &str) -> Command {
     command
 }
 
+fn wait_for_heartbeat(path: &std::path::Path) {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !path.exists() && Instant::now() < deadline {
+        sleep(Duration::from_millis(10));
+    }
+    assert!(path.exists(), "heartbeat child started");
+}
+
+fn assert_heartbeat_stopped(path: &std::path::Path) {
+    let first = std::fs::read(path).expect("handshake heartbeat");
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut observations = 0;
+    while Instant::now() < deadline && observations < 5 {
+        sleep(Duration::from_millis(40));
+        let current = std::fs::read(path).expect("heartbeat contents");
+        assert_eq!(first, current, "heartbeat stopped after process runner returned");
+        observations += 1;
+    }
+    assert_eq!(observations, 5, "heartbeat remained stable for bounded observation");
+}
+
 #[test]
 fn test_process_runner_helper() {
     let Ok(mode) = std::env::var(MODE) else {
@@ -98,9 +119,12 @@ fn test_process_runner_helper() {
             }
         }
         "grandparent" => {
+            let path = std::env::var_os(HEARTBEAT).expect("heartbeat path");
             let mut child = helper("heartbeat");
+            child.env(HEARTBEAT, &path);
             let mut child = child.spawn().expect("spawn heartbeat child");
             std::thread::spawn(move || child.wait().expect("reap heartbeat child"));
+            wait_for_heartbeat(std::path::Path::new(&path));
             println!("partial output marker");
             loop {
                 sleep(Duration::from_secs(1));
@@ -199,15 +223,7 @@ fn assert_process_runner_timeout_stops_grandchild() {
     let error = run_with_timeout(&mut command, Duration::from_millis(300), "grandchild context")
         .expect_err("helper should time out");
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while !heartbeat.exists() && Instant::now() < deadline {
-        sleep(Duration::from_millis(10));
-    }
-    assert!(heartbeat.exists(), "grandchild started");
-    let previous = std::fs::read(&heartbeat).expect("heartbeat contents");
-    sleep(Duration::from_millis(100));
-    let current = std::fs::read(&heartbeat).expect("heartbeat contents");
-    assert_eq!(previous, current, "heartbeat stopped after process group cleanup");
+    assert_heartbeat_stopped(&heartbeat);
 }
 
 #[test]
@@ -219,11 +235,8 @@ fn test_process_runner_cleans_grandchild_after_parent_exits() {
     let output = run_with_timeout(&mut command, Duration::from_secs(3), "parent exits first")
         .expect("parent exits normally and owned grandchild is cleaned");
     assert!(output.status.success());
-    assert!(heartbeat.exists(), "grandchild ran before parent exit");
-    let previous = std::fs::read(&heartbeat).expect("heartbeat contents");
-    sleep(Duration::from_millis(100));
-    let current = std::fs::read(&heartbeat).expect("heartbeat contents");
-    assert_eq!(previous, current, "grandchild stopped with the owned process tree");
+    wait_for_heartbeat(&heartbeat);
+    assert_heartbeat_stopped(&heartbeat);
 }
 
 #[cfg(unix)]

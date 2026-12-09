@@ -23,6 +23,7 @@ use crate::support::markdown_examples::executable_artifacts;
 use crate::support::markdown_examples::manifest;
 use crate::support::markdown_examples::prepare_documents_for_external;
 use crate::support::markdown_examples::snippets;
+use crate::support::markdown_examples::source_target_directory;
 use crate::support::markdown_examples::validate_external_metadata;
 
 /// Returns Cargo's major/minor release line for a package version.
@@ -370,6 +371,21 @@ fn test_example_requirements_are_grouped_explicitly() {
 #[test]
 fn test_graph_checks_registry_features() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let generated_manifest = tempfile::tempdir().expect("generated example package directory");
+    let generated_manifest_path = generated_manifest.path().join("Cargo.toml");
+    std::fs::write(
+        &generated_manifest_path,
+        "[package]\nname = 'filesystem-documentation-check'\nversion = '0.1.0'\n",
+    )
+    .expect("write generated example manifest");
+    let dependency_manifest_path = generated_manifest.path().join("example-dependency/Cargo.toml");
+    std::fs::create_dir_all(dependency_manifest_path.parent().expect("dependency directory"))
+        .expect("create dependency package directory");
+    std::fs::write(
+        &dependency_manifest_path,
+        "[package]\nname = 'example-dependency'\nversion = '1.0.0'\n",
+    )
+    .expect("write dependency manifest");
     let registry_id = "registry 0.8.0 (path+file:///registry)";
     let base = |features: &[&str]| {
         serde_json::json!({
@@ -378,25 +394,33 @@ fn test_graph_checks_registry_features() {
         })
     };
     check_graph(&base(&[]), "qubit-fs-registry", root, GraphOptions::default());
-    let alternate_registry = serde_json::json!({
+    let acceptable_graph = serde_json::json!({
         "packages": [
             {"name":"qubit-fs-registry", "id":registry_id, "manifest_path":root.join("Cargo.toml").to_str().unwrap(), "source":null},
-            {"name":"qubit-fs", "id":"qubit-fs 0.3.0 (registry+https://example.invalid/index)", "manifest_path":"/registry/qubit-fs/Cargo.toml", "source":"registry+https://example.invalid/index"}
+            {"name":"filesystem-documentation-check", "id":"filesystem-documentation-check 0.1.0 (path+file:///example)", "manifest_path":generated_manifest_path.to_str().unwrap(), "source":null},
+            {"name":"example-dependency", "id":"example-dependency 1.0.0 (registry+https://github.com/rust-lang/crates.io-index)", "manifest_path":dependency_manifest_path.to_str().unwrap(), "source":"registry+https://github.com/rust-lang/crates.io-index"}
         ],
         "resolve": {"nodes": [{"id":registry_id, "features":[], "dependencies":[]}]}
     });
+    let graph_options = GraphOptions {
+        published: true,
+        example_manifest: Some(&generated_manifest_path),
+        ..GraphOptions::default()
+    };
+    check_graph(&acceptable_graph, "qubit-fs-registry", root, graph_options);
+    let mut rejected_graph = acceptable_graph.clone();
+    rejected_graph["packages"][2]["source"] = serde_json::json!("git+https://example.invalid/example-dependency");
+    let rejection = std::panic::catch_unwind(|| check_graph(&rejected_graph, "qubit-fs-registry", root, graph_options))
+        .expect_err("a git dependency source must be rejected");
+    let diagnostic = rejection
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| rejection.downcast_ref::<&str>().copied())
+        .expect("graph rejection should include a string diagnostic");
+    assert!(diagnostic.contains("example-dependency"), "{diagnostic}");
     assert!(
-        std::panic::catch_unwind(|| check_graph(
-            &alternate_registry,
-            "qubit-fs-registry",
-            root,
-            GraphOptions {
-                published: true,
-                registry: true,
-                ..GraphOptions::default()
-            }
-        ))
-        .is_err()
+        diagnostic.contains("published dependency uses an unexpected registry source"),
+        "{diagnostic}"
     );
     let registry_manifest = tempfile::tempdir().expect("registry package directory");
     let registry_manifest_path = registry_manifest.path().join("Cargo.toml");
@@ -473,6 +497,25 @@ fn test_graph_checks_registry_features() {
     assert!(
         std::panic::catch_unwind(|| check_graph(&duplicate, "qubit-fs-registry", root, GraphOptions::default()))
             .is_err()
+    );
+}
+
+#[test]
+fn test_source_target_directory_uses_caller_and_workspace_defaults() {
+    let workspace = Path::new("/tmp/documentation-workspace");
+    let caller = Path::new("/tmp/caller");
+
+    assert_eq!(
+        source_target_directory(workspace, None, caller),
+        workspace.join("target")
+    );
+    assert_eq!(
+        source_target_directory(workspace, Some("shared-target".into()), caller),
+        caller.join("shared-target")
+    );
+    assert_eq!(
+        source_target_directory(workspace, Some("/tmp/shared-target".into()), caller),
+        PathBuf::from("/tmp/shared-target")
     );
 }
 

@@ -190,6 +190,9 @@ future，因此可以兑现以下契约：
 相同 owned-input 模式；`ConnectionUri` 在入口被消费，避免 secret-bearing 输入借用
 跨越不受控生命周期。
 
+future 被轮询时会调用 `AsyncServiceProvider::create_configured`，并轮询该方法创建的 future。
+若方法或返回的 future panic，会在该次 poll 中传播；未轮询的 future 可以直接丢弃，不会创建 provider。
+
 ### 可选 Provider 发现
 
 启用 `inventory` 时，provider crate 可通过 `qubit_spi::submit_sync_provider!`
@@ -314,7 +317,8 @@ cache eligibility/key；registry 不能只排除 credential value 后自行猜�
 - 必要的非敏感 metadata。
 
 `ConnectionUri` 保留解析时捕获的 redaction policy snapshot；credential 检查同时应用该快照与
-标准敏感度下限。仅用户名的 userinfo（例如 `s3://reports-user@bucket/key`）不算 secret；URI
+标准敏感度下限。在标准 URI 策略下，只有检查完整且不存在其他敏感成分时，仅用户名的 userinfo
+（例如 `s3://reports-user@bucket/key`）才不算 secret。显式 URI 策略可以将用户名分类为敏感；URI
 检查无效或无法完成时，registry 保守地按包含 secret 处理。
 
 `NonSensitiveMetadata` 在添加每个键时按标准敏感度策略校验键。值原样保留，只能通过显式读取
@@ -363,8 +367,9 @@ canonical URI 的作用域是一次 provider resolution 的安全定位结果。
 根据其 URI 与 decoded `Path` 关系生成，不是对所有 provider 通用的 URI 规范化，也不
 替代原始 `ConnectionUri` 的连接输入。`FileSystemResolution::try_new` 只要求其 scheme
 属于返回 filesystem facade 声明的 schemes；authority、path 的具体规范化及 provider
-语义仍由 provider 负责。canonical URI 不得恢复 credential、userinfo 中的 password 或敏感 query，但可以保留仅含用户名的 userinfo，
-也不能被当作跨 provider 的全局 identity。
+语义仍由 provider 负责。canonical URI 不得恢复 credential、userinfo 中的 password 或敏感 query。
+仅当标准 URI 策略下的完整检查确认没有其他敏感成分时，canonical URI 才能保留仅含用户名的 userinfo；
+显式策略将用户名分类为敏感时也不能保留。canonical URI 也不能被当作跨 provider 的全局 identity。
 
 ## 11. Error 模型
 
@@ -413,8 +418,9 @@ Operation SPI 的 `ProviderContractViolation` 不由 registry 改写为 registry
 
 `reason_code()` 将 inventory 注册冲突（`inventory_registration_conflict`）与提交来源
 歧义（`inventory_source_ambiguity`）区分开。两者都保留 typed inventory source，但只有注册冲突
-带 mutation cause；来源歧义在任何工厂运行前报告。reason code 只标识失败类别，详细诊断由
-typed source 保留。
+带 mutation cause；来源歧义在任何工厂运行前报告。转换到 `FsError` 时，两者均保留 `Conflict`
+分类与原始 registry error source，摘要分别说明注册冲突或来源歧义。reason code 只标识失败类别，
+详细诊断由 typed source 保留。
 
 ## 12. 与 `qubit-spi` 的边界
 
@@ -514,7 +520,9 @@ CI Cargo 矩阵对默认、仅 `async`、仅 `inventory` 及 `async` 与 `invent
 示例版本来自 Cargo.toml 的正常依赖和 `package.metadata.documentation.dependencies`，不在测试源码重复维护。
 README、指南和异步解析附录中的 Rust 代码块是完整程序；六份受检文档包含双语异步附录。
 附录中的完整异步程序以 `<!-- registry-example: async -->` 标记，并在最小异步依赖工程中运行。
-指南中的短示例使用 `rust,no_run`：会编译但不执行。未知标记和未闭合围栏必须报错，每个程序有独立工作目录。
+标记为 `local` 的示例需要 sibling local-provider 工作区，源码 runner 和发布检查器都会跳过；
+请针对该工作区手工核对。指南中的短示例使用 `rust,no_run`：会编译但不执行。未知标记和未闭合围栏
+必须报错，每个程序有独立工作目录。
 
 先运行 `python3 -m pip install -r requirements.txt` 安装 Python 依赖。使用 Python 3.12+ 和固定 Rust 工具链时，`python3 scripts/check_published_docs.py .`（默认 `candidate` 模式）会打包当前工作区，并通过 crates.io 依赖检查该归档的 Rustdoc 与 Markdown 示例。`--mode published` 则下载最新已发布 registry 归档，检查归档自带的 Rustdoc 与 Markdown，不验证候选文档。当前候选要求 `qubit-fs ^0.4`，但 crates.io 尚无匹配版本，因此 candidate 模式目前会在依赖解析时失败。已发布的 0.8.2 使用 `qubit-fs` 0.3.3，属于不同的可用版本线。缺少版本或依赖来源不符合要求时都会失败，不会回退；拟发布 ref 的 candidate 检查通过后才能发布。
 

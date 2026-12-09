@@ -16,7 +16,10 @@ The registry rejects this before creating a provider with
 `FileSystemRegistryError::CredentialSourceConflict`. Its stable reason code is
 `credential_source_conflict`, containing no URI/reference/secret payload; its source
 is `None`. Match the variant or code rather than an old InvalidConfiguration message.
-A username without a secret may coexist with a reference.
+Under the standard URI policy, complete inspection permits username-only
+userinfo to coexist with a reference only when no other sensitive component is
+present. An explicit URI policy may classify usernames as sensitive; invalid or
+incomplete inspection is treated conservatively as secret-bearing.
 
 References identify a provider-recognized profile, environment-variable names or
 external provider ID; never store tokens, passwords or private keys in them.
@@ -37,8 +40,10 @@ selection and candidate handles together under one catalog snapshot, then create
 providers outside the lock. Later registration/default changes affect later snapshots.
 Existing sync or async resolutions keep their candidates even if the originating
 registry is cloned, changed or dropped. Request a new resolution to observe new state.
-Async snapshots are captured when the method returns its future, not on first poll;
-provider creation remains lazy and starts on polling.
+Async snapshots are captured when the method returns its future, not on first poll.
+When the returned future is polled, it invokes
+`AsyncServiceProvider::create_configured` and polls the future that method creates;
+a panic from either operation propagates from that poll.
 
 ## 4. Failure Classification and Fallback
 
@@ -123,6 +128,9 @@ cargo add qubit-fs-local@=0.11.2 --features registry
 
 Candidate examples use the sibling source workspace. The ordinary source
 workflow checks the checkout; the manual published-consumption workflow checks
-the latest published archive and its shipped Markdown.
+the latest published archive and its shipped Markdown. Examples tagged `local`
+are skipped by both source and publication runners because they require the
+sibling local-provider workspace; review those examples manually against that
+workspace.
 
 [Design](file_system_registry_design.md) · [User guide](user_guide.md)

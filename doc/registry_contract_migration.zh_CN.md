@@ -34,6 +34,9 @@ reason code 处理，而不要依赖旧版 `InvalidConfiguration.message` 的文
 `CredentialRef` 仍然只是 provider 可识别的外部来源引用，不能保存 token、password、
 private key 或其他 secret。
 
+在标准 URI 策略下，只有检查完整且不存在其他敏感成分时，仅用户名的 userinfo 才可与外部引用并存。
+显式 URI 策略可以将用户名分类为敏感；检查无效或不完整时，会保守地按包含 secret 处理。
+
 ## 2. 安全诊断与错误链
 
 `FileSystemRegistryError` 的 `Display` 和 `Debug` 只生成安全诊断：
@@ -85,8 +88,9 @@ attempt。迁移时应根据分类和 selection policy 决定是否重试，不�
 无凭据安全定位结果。它与作为连接输入的 `ConnectionUri` 具有不同生命周期和用途：
 
 - provider 负责建立 URI 与 decoded `Path` 的 provider-specific 关系；
-- canonical URI 可以保留仅含用户名的 userinfo，但不含 password、credential-like query
-  或其他 secret；
+- 只有标准 URI 策略下的完整检查确认不存在其他敏感成分时，canonical URI 才可保留仅含用户名的
+  userinfo；显式策略将用户名分类为敏感时也不能保留。canonical URI 不含 password、credential-like
+  query 或其他 secret；
 - `FileSystemResolution::try_new` 只验证 path 约束、limits，以及 canonical URI scheme
   是否属于返回 filesystem facade 声明的 schemes；
 - authority、path 的规范化以及 capability 语义仍由 provider 定义；
@@ -133,14 +137,17 @@ scheme component 参与 selection；authority、userinfo、query 和原始 URI �
 本文描述 registry 0.8 的当前源码候选（0.8.3）：它要求 `qubit-fs ^0.4`、
 `qubit-fs-local` 0.12、`qubit-local-files` 0.6.0 和 `qubit-spi` 0.14。当前已发布且
 可工作的组合是 registry 0.8.2、`qubit-fs` 0.3.3 与 `qubit-fs-local` 0.11.2。
-用户名本身不是内嵌秘密，可以与外部引用共存。异步方法在返回 future 前取得快照，首次轮询才开始创建；
+在标准 URI 策略下，只有检查完整且不存在其他敏感成分时，用户名才可与外部引用共存；显式策略可以
+将其分类为敏感。异步方法在返回 future 前取得快照；future 首次轮询时调用
+`AsyncServiceProvider::create_configured` 并轮询它创建的 future，任一操作 panic 都会在该次 poll 传播；
 返回身份不符按 InitializationFailed/ProviderContractViolation 分类。空 schemes 不能构造 resolution，
 URI 的安全结构由 `Uri` 类型保证。
 
 先用 `python3 -m pip install -r requirements.txt` 安装 Python 依赖（Python 3.12+）。
 `python3 scripts/check_published_docs.py .` 默认检查当前候选归档和它的 Markdown；
 `python3 scripts/check_published_docs.py . --mode published` 则检查 crates.io 最新已发布归档及其自带 Markdown。
-当前候选因 crates.io 尚无 `qubit-fs ^0.4` 而无法通过依赖解析。该版本发布后，还须核验候选依赖图与
+当前候选因 crates.io 尚无 `qubit-fs ^0.4` 而无法通过依赖解析。标记为 `local` 的示例需要 sibling
+local-provider 工作区，因此源码 runner 与发布检查器都会跳过，须针对该工作区手工核对。该版本发布后，还须核验候选依赖图与
 local provider 0.12 的兼容性；旧的已发布组合不能证明兼容。候选检查通过后再考虑发布。
 
 历史首发背景：registry 0.8 尚未发布时，local provider 0.11 已依赖

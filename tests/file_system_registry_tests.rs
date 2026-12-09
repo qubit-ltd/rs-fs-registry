@@ -26,7 +26,7 @@ use qubit_fs_registry::FileSystemRegistry;
 use qubit_fs_registry::FileSystemRegistryError;
 use qubit_fs_registry::FileSystemResolution;
 use qubit_fs_registry::FileSystemSpec;
-use qubit_redact::RedactionPolicy;
+use qubit_redact_uri_policy::RedactionPolicy;
 use qubit_spi::FallbackPolicy;
 use qubit_spi::ProviderDescriptor;
 use qubit_spi::ProviderId;
@@ -470,11 +470,15 @@ fn test_registry_successful_registration_calls_descriptor_once_and_resolves_snap
     let result = registry.resolve_uri(&ConnectionUri::parse("snapshot-once:///resource").expect("URI"));
     assert!(matches!(result, Err(FileSystemRegistryError::Creation(_))));
     assert_eq!(registry.descriptors()[0].id().as_str(), "snapshot-once");
+    assert_eq!(descriptor_calls.load(Ordering::SeqCst), 1);
 
     let (shared, shared_descriptor_calls) = descriptor_observed("shared-once");
     registry.register_shared(Arc::new(shared)).expect("register shared");
     assert_eq!(shared_descriptor_calls.load(Ordering::SeqCst), 1);
     assert_eq!(registry.descriptors()[1].id().as_str(), "shared-once");
+    let result = registry.resolve_uri(&ConnectionUri::parse("shared-once:///resource").expect("URI"));
+    assert!(matches!(result, Err(FileSystemRegistryError::Creation(_))));
+    assert_eq!(shared_descriptor_calls.load(Ordering::SeqCst), 1);
 }
 
 pub(crate) struct FailingProvider {
