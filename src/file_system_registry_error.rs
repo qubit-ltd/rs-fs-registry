@@ -273,10 +273,7 @@ impl Error for FileSystemRegistryError {
     /// resolution, or creation error; `None` for configuration and
     /// selection-conflict errors. With `inventory`, the inventory source is
     /// available as a typed SPI error.
-    #[cfg_attr(
-        feature = "inventory",
-        doc = " [`qubit_spi::error::ProviderInventoryBuildError`]."
-    )]
+    #[cfg_attr(feature = "inventory", doc = " [`qubit_spi::error::ProviderInventoryBuildError`].")]
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::InvalidConfiguration { .. } => None,
