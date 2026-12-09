@@ -180,12 +180,12 @@ python3 scripts/check_published_docs.py . --mode published
 The checker requires Python 3.12+, the packages in `requirements.txt`, and the
 Rust toolchain channel configured in `rust-toolchain.toml`. The default
 `candidate` mode packages this checkout, then checks its default and all-feature
-Rustdoc tests and shipped Markdown examples, including both async-resolution
-appendices. Run it on the exact source state intended for release. The
-`published` mode downloads the latest registry archive from crates.io and checks
-that archive's own Rustdoc and Markdown examples; it does not validate this
-checkout's candidate Markdown. Both modes resolve dependencies from crates.io
-and fail without local-source fallback.
+Rustdoc tests and non-`local` runnable examples from shipped Markdown, including
+examples in both async-resolution appendices. Run it on the exact source state
+intended for release. The `published` mode downloads the latest registry archive
+from crates.io and checks that archive's own Rustdoc and Markdown examples; it does
+not validate this checkout's candidate Markdown. Both modes resolve dependencies
+from crates.io and fail without local-source fallback.
 
 Markdown examples tagged `local` are excluded from both the source-integrated
 runner and the publication checker because they require the sibling local-provider

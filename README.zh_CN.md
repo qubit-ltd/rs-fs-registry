@@ -156,8 +156,8 @@ python3 scripts/check_published_docs.py . --mode published
 
 检查器要求 Python 3.12+、`requirements.txt` 中的 Python 包，以及
 `rust-toolchain.toml` 指定的 Rust 工具链。默认 `candidate` 模式会打包当前工作区，
-在归档上运行默认和全部 feature 的 Rustdoc 测试，并执行随包 Markdown 示例，包括两份
-异步解析附录。应针对准备发布的同一源码状态运行。`published` 模式则从 crates.io
+在归档上运行默认和全部 feature 的 Rustdoc 测试，并执行随包 Markdown 中非 `local` 分组的可执行示例，
+包括两份异步解析附录中的示例。应针对准备发布的同一源码状态运行。`published` 模式则从 crates.io
 下载最新 registry 归档并检查该归档自带的 Rustdoc 与 Markdown，不会验证当前候选的 Markdown。
 Markdown runner 检查六份随包文档：中英文 README、用户手册和异步解析附录。非 `local` 的可执行示例会自动检查；
 `rust,no_run` 示例只编译、不执行；`local` 示例会被跳过，须手工核对。两种模式都只从 crates.io
