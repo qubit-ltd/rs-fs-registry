@@ -279,8 +279,10 @@ fn test_process_runner_descendant_exit_token_stops_ready_child() {
                         }
                     }
                 };
+                let final_kill_outcome = child.kill();
+                let final_wait_outcome = child.wait();
                 panic!(
-                    "polling controlled descendant failed: {poll_error}; kill outcome: {kill_outcome:?}; reap outcome: {reap_outcome}"
+                    "polling controlled descendant failed: {poll_error}; kill outcome: {kill_outcome:?}; reap outcome: {reap_outcome}; final kill outcome: {final_kill_outcome:?}; final wait outcome: {final_wait_outcome:?}"
                 );
             }
         }
