@@ -127,7 +127,8 @@ Provider 构造 resolution 时必须同时满足：
 `try_new` 是同步与异步 resolution 共用的验证边界：两者都必须统一检查 decoded
 `Path` 的 `PathSemantics`、路径形式约束（`PathConstraints`）和 limits。该检查只读取
 filesystem facade 已声明的 properties，不调用 `stat`，不访问后端，也不保证目标已经
-存在；目标存在性和其他资源状态仍由后续 operation 检查。canonical URI 的安全结构由 `Uri` 类型构造保证。`try_new` 还检查
+存在；目标存在性和其他资源状态仍由后续 operation 检查。`Uri::parse` 按标准敏感度策略构造 canonical URI；
+需要额外分类时显式使用 `Uri::parse_with_policy`，且标准策略始终是底线。provider 必须先移除只有自身格式才能识别的敏感字段。`try_new` 还检查
 已声明的 scheme 支持（空 schemes 同样拒绝），但不能仅凭三个值复核 provider
 identity 或重新推导所有 provider-specific URI ↔ Path 关系。provider identity 由
 registry 的 adapter 在 construction boundary 复核；URI ↔ Path 关系由选中的 provider
@@ -177,8 +178,8 @@ let file_system = resolution.file_system().clone();
 ```
 
 这里不使用自定义 future 实现，也不为了语法统一强行写成借用 `&self` / `&config` 的
-`async fn`。方法在返回前同步取得 provider/catalog snapshot 并把 owned config 移入
-future，因此可以兑现以下契约：
+`async fn`。方法在返回前同步进行配置预检、取得 provider/catalog snapshot，并把 owned config 移入
+future；预检错误由 future 返回且不会调用 provider。因此可以兑现以下契约：
 
 - 拥有完成 resolution 所需的 config 和 provider snapshot；
 - 可以安全地比 registry handle 和调用参数活得更久；
@@ -369,7 +370,9 @@ canonical URI 的作用域是一次 provider resolution 的安全定位结果。
 属于返回 filesystem facade 声明的 schemes；authority、path 的具体规范化及 provider
 语义仍由 provider 负责。canonical URI 不得恢复 credential、userinfo 中的 password 或敏感 query。
 仅当标准 URI 策略下的完整检查确认没有其他敏感成分时，canonical URI 才能保留仅含用户名的 userinfo；
-显式策略将用户名分类为敏感时也不能保留。canonical URI 也不能被当作跨 provider 的全局 identity。
+显式策略将用户名分类为敏感时也不能保留。构造 canonical URI 时，`Uri::parse` 使用标准敏感度策略；
+如需应用额外分类，应显式传入 `Uri::parse_with_policy`，且标准策略始终是底线。provider 必须先清理
+只有自身 URI 格式才能识别的敏感字段。canonical URI 也不能被当作跨 provider 的全局 identity。
 
 ## 11. Error 模型
 
@@ -520,7 +523,8 @@ CI Cargo 矩阵对默认、仅 `async`、仅 `inventory` 及 `async` 与 `invent
 示例版本来自 Cargo.toml 的正常依赖和 `package.metadata.documentation.dependencies`，不在测试源码重复维护。
 README、指南和异步解析附录中的 Rust 代码块是完整程序；六份受检文档包含双语异步附录。
 附录中的完整异步程序以 `<!-- registry-example: async -->` 标记，并在最小异步依赖工程中运行。
-标记为 `local` 的示例需要 sibling local-provider 工作区，源码 runner 和发布检查器都会跳过；
+Markdown runner 检查六份文档：中英文 README、用户指南和异步解析附录。非 `local` 分组中的可执行示例
+会自动检查。标记为 `local` 的示例需要 sibling local-provider 工作区，源码 runner 和发布检查器都会跳过；
 请针对该工作区手工核对。指南中的短示例使用 `rust,no_run`：会编译但不执行。未知标记和未闭合围栏
 必须报错，每个程序有独立工作目录。
 

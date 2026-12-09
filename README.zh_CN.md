@@ -110,10 +110,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 在标准 URI 策略下，只有检查完整且不存在其他敏感成分时，仅用户名的 userinfo
 （例如 `s3://reports-user@bucket/key`）才可与外部引用并存。显式 URI 策略可以将用户名分类为敏感；
 检测无效或无法完成时，会保守地按包含秘密处理。metadata 键按标准敏感度策略校验，值仍会保留且只能通过显式读取访问。
-Provider 必须返回不含凭据且位置信息干净的规范 URI。
+Provider 必须在返回规范 URI 前移除 provider 自身策略识别出的敏感字段；registry 不会替它推断这些字段。
+构造规范 URI 时，`Uri::parse` 使用标准 URI 策略；如需更严格的分类，可将策略显式传给
+`Uri::parse_with_policy`。`ConnectionUri` 也可通过 `ConnectionUri::parse_with_policy` 捕获显式策略。
+标准敏感度策略始终是不可削弱的底线。
 
-解析只校验声明的属性，不证明文件已存在。URI 解码和存储操作由提供者负责。
-规范 URI 的含义取决于返回的文件系统，不能单独作为跨提供者身份或缓存键。
+解析会校验已声明的 path 属性，并检查规范 URI 的 scheme 是否由返回的 filesystem facade 声明；
+它不会证明目标文件存在，也不会重新推导 provider 特有的 URI 与 path 对应关系。URI 解码和存储操作由
+provider 负责。规范 URI 的含义取决于返回的文件系统，不能单独作为跨 provider 身份或缓存键。
 
 错误的 `Display`/`Debug` 使用不可变的 `Redactor::standard()` 策略，不递归格式化提供者错误源。
 程序应使用 `reason_code()` 和类型化错误进行判断；替换应用默认脱敏器不会改变这里的策略。
@@ -152,10 +156,12 @@ python3 scripts/check_published_docs.py . --mode published
 
 检查器要求 Python 3.12+、`requirements.txt` 中的 Python 包，以及
 `rust-toolchain.toml` 指定的 Rust 工具链。默认 `candidate` 模式会打包当前工作区，
-在归档上运行默认和全部 feature 的 Rustdoc 测试，并执行随包 Markdown 示例，包括两份
-异步解析附录。应针对准备发布的同一源码状态运行。`published` 模式则从 crates.io
+在归档上运行默认和全部 feature 的 Rustdoc 测试，并执行随包 Markdown 中非 `local` 分组的可执行示例，
+包括两份异步解析附录中的示例。应针对准备发布的同一源码状态运行。`published` 模式则从 crates.io
 下载最新 registry 归档并检查该归档自带的 Rustdoc 与 Markdown，不会验证当前候选的 Markdown。
-两种模式都只从 crates.io 解析依赖，缺少发布版本时不会回退到本地源码。
+Markdown runner 检查六份随包文档：中英文 README、用户手册和异步解析附录。非 `local` 的可执行示例会自动检查；
+`rust,no_run` 示例只编译、不执行；`local` 示例会被跳过，须手工核对。两种模式都只从 crates.io
+解析依赖，缺少发布版本时不会回退到本地源码。
 
 标记为 `local` 的 Markdown 示例依赖 sibling local-provider 工作区，因此源码示例 runner
 和发布检查器都会跳过这些示例。请针对该工作区手工核对；自动检查覆盖其余非 `local` 分组。

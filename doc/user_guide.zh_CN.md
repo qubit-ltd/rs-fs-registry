@@ -45,8 +45,9 @@ cargo add qubit-fs-local@0.12 --features registry
 这些命令描述 0.8.3 源码候选；由于 `qubit-fs ^0.4` 尚未发布，目前无法从 crates.io 解析。
 下文示例需要 sibling 源码工作区。在当前仓库检查示例时，请运行
 `cargo test --locked --all-features --test integration_tests readme_examples_tests::test_shipped_markdown_rust_examples_run -- --nocapture`。
-标记为 `local` 的示例依赖 sibling local-provider 工作区，因此源码 runner 和发布检查器都会跳过；
-请针对该工作区手工核对这些示例。自动 runner 检查其余非 `local` 分组。
+Markdown runner 会读取六份随包文档：中英文 README、用户手册和异步解析附录，并自动检查非 `local`
+分组中的可执行 Rust 示例。标记为 `local` 的示例依赖 sibling local-provider 工作区，因此源码 runner
+和发布检查器都会跳过；请针对该工作区手工核对。`rust,no_run` 示例只编译、不执行。
 目前已发布且可工作的组合是 registry 0.8.2、`qubit-fs` 0.3.3 和 local provider 0.11.2。
 若要安装该旧版本线，请改用：
 
@@ -213,8 +214,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 尝试和 decisive failure。
 
 同步解析会在方法执行期间调用所选 provider 的 `create_configured`。异步解析在返回 future 前完成
-配置校验并捕获 provider 快照；future 被轮询时才调用 `AsyncServiceProvider::create_configured`，
-并轮询该方法创建的 future。若方法或其返回的 future panic，会在该次 poll 中传播。Inventory
+配置预检并捕获 provider 快照；预检错误由 future 返回，不会调用 provider。只有快照有效时，future
+被轮询才会调用 `AsyncServiceProvider::create_configured`，随后轮询该方法创建的 future。若方法或
+其返回的 future panic，会在该次 poll 中传播。Inventory
 注册工厂已在 `from_inventory` 内运行，并在 registry 返回前完成；这与解析阶段的 service 创建调用
 是不同的时点。
 
@@ -243,8 +245,10 @@ URI 保存解析时捕获的脱敏策略快照；registry 检查还会始终应�
 策略下，只有检查完整且不存在其他敏感成分时，仅用户名的 userinfo（例如
 `s3://reports-user@bucket/key`）才可与外部 reference 并存。显式 URI 策略可以将用户名分类为敏感。
 组件无效或检测超过预算时，会保守地按包含 secret 处理。`NonSensitiveMetadata` 按标准敏感度策略校验键，但原样
-保留值。需要时通过显式读取访问值，并在写日志前应用输出策略。Provider 负责返回位置信息干净、
-不含凭据的规范 URI。
+保留值。需要时通过显式读取访问值，并在写日志前应用输出策略。Provider 必须在返回 canonical URI 前移除只有自身 URI 格式才能识别的敏感字段；registry 无法推断这些字段。
+`Uri::parse` 使用标准策略。如需加入应用自己的敏感字段分类，应将策略显式传给
+`Uri::parse_with_policy`；标准敏感度底线仍然生效。`ConnectionUri` 可通过
+`ConnectionUri::parse_with_policy` 捕获显式策略。
 
 启动配置完成后可调用 `seal()` 封存 registry。clone 共享封存状态；封存后，注册 provider
 和更新默认 selection 都会返回 `FileSystemRegistryError::RegistryMutation`，已有解析能力仍可
@@ -538,9 +542,11 @@ provider 创建失败会保留 SPI 分类：`Unsupported`、`Unavailable`、`Inv
 `Never` 始终停止，`OnAnyError` 在所有叶失败后继续。named selection 不会 fallback。provider 尚未被
 调用前产生的 resolution error 不会创建 provider attempt。
 
-canonical URI 是选中 provider 针对本次 resolution 生成的无凭据定位结果，不是通用 URI 规范化结果，
-也不替代 connection URI。其 scheme 必须由返回的 filesystem facade 声明；authority、path 规范化和
-URI 到 path 的语义仍由 provider 负责。不要将其视为跨 provider 的全局 identity。
+canonical URI 是选中 provider 为本次 resolution 生成的安全定位结果。provider 应使用标准敏感度策略下的
+`Uri::parse` 构造；如需额外分类，可将显式策略传给 `Uri::parse_with_policy`，且标准策略始终是底线。
+解析前，provider 必须移除只有自身 URI 格式才能识别的敏感字段。registry 校验 decoded path 属性，并检查
+URI scheme 是否由返回的 filesystem facade 声明；它不会重新推导 provider 特有的 URI 与 path 对应关系。
+canonical URI 不是通用规范化结果、connection URI 的替代品，也不是跨 provider 的全局 identity。
 
 ## 排障
 
@@ -569,8 +575,9 @@ CI feature 矩阵会检查默认组合、仅 `async`、仅 `inventory`，以及 
 python3 scripts/check_published_docs.py .
 ```
 
-该命令打包当前源码，在归档上运行默认和全部 feature 的 Rustdoc 测试，并执行所有随包
-Markdown 示例。修改源码、manifest 或示例后应重跑；准备发布时也要针对同一源码 ref
+该命令打包当前源码，在归档上运行默认和全部 feature 的 Rustdoc 测试，并处理 runner 列出的六份
+Markdown 文档。它会编译并执行非 `local` 分组中的可执行示例；`rust,no_run` 示例只编译、不执行，
+`local` 分组会跳过，须手工核对。修改源码、manifest 或示例后应重跑；准备发布时也要针对同一源码 ref
 运行。若要对照最新已发布 registry 归档，运行：
 
 ```bash
