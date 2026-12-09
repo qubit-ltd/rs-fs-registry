@@ -202,10 +202,6 @@ struct CapturedOutput {
 }
 
 impl CapturedOutput {
-    fn into_output(self) -> io::Result<(Vec<u8>, Vec<u8>)> {
-        Ok((self.stdout?, self.stderr?))
-    }
-
     fn diagnostics(&self) -> String {
         format!(
             "; stdout: {}; stderr: {}",
@@ -572,11 +568,11 @@ mod cleanup_tests {
         assert!(diagnostic.contains("status unconfirmed"));
     }
 
-    struct FailingReader;
+    struct FailingReader(io::ErrorKind);
 
     impl Read for FailingReader {
         fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
-            Err(io::Error::other("stdout capture marker"))
+            Err(io::Error::new(self.0, "stdout capture marker"))
         }
     }
 
@@ -587,7 +583,10 @@ mod cleanup_tests {
             (io::ErrorKind::Other, "try_wait marker"),
             (io::ErrorKind::Other, "cleanup marker"),
         ] {
-            let captured = super::capture_output(Ok(FailingReader), Ok(Cursor::new(b"stderr marker")));
+            let captured = super::capture_output(
+                Ok(FailingReader(io::ErrorKind::Other)),
+                Ok(Cursor::new(b"stderr marker")),
+            );
             let error = super::with_capture_diagnostics(io::Error::new(kind, expected), captured);
             assert_eq!(error.kind(), kind);
             let message = error.to_string();
@@ -612,7 +611,10 @@ mod cleanup_tests {
             ExitStatus::from_raw(23)
         };
 
-        let captured = super::capture_output(Ok(FailingReader), Ok(Cursor::new(b"stderr readable marker")));
+        let captured = super::capture_output(
+            Ok(FailingReader(io::ErrorKind::Other)),
+            Ok(Cursor::new(b"stderr readable marker")),
+        );
         let error = super::finish_captured_output(status, "capture context", "capture command", captured)
             .expect_err("capture failure must remain an I/O error");
         assert_eq!(error.kind(), io::ErrorKind::Other);
@@ -626,10 +628,38 @@ mod cleanup_tests {
 
     #[test]
     fn test_successful_path_keeps_capture_io_error_semantics() {
-        let captured = super::capture_output(Ok(FailingReader), Ok(Cursor::new(b"stderr marker")));
-        let error = captured.into_output().expect_err("stdout read failure is an I/O error");
-        assert_eq!(error.kind(), io::ErrorKind::Other);
-        assert!(error.to_string().contains("stdout capture marker"));
+        use std::process::ExitStatus;
+
+        #[cfg(unix)]
+        let status = {
+            use std::os::unix::process::ExitStatusExt;
+            ExitStatus::from_raw(0)
+        };
+        #[cfg(windows)]
+        let status = {
+            use std::os::windows::process::ExitStatusExt;
+            ExitStatus::from_raw(0)
+        };
+
+        assert!(status.success());
+        let captured = super::capture_output(
+            Ok(FailingReader(io::ErrorKind::PermissionDenied)),
+            Ok(Cursor::new(b"stderr readable marker")),
+        );
+        let error = super::finish_captured_output(
+            status,
+            "success capture context",
+            "success capture command",
+            captured,
+        )
+        .expect_err("capture failure must remain an I/O error after successful exit");
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        let message = error.to_string();
+        assert!(message.contains("0"), "{message}");
+        assert!(message.contains("success capture context"), "{message}");
+        assert!(message.contains("success capture command"), "{message}");
+        assert!(message.contains("stdout capture marker"), "{message}");
+        assert!(message.contains("stderr readable marker"), "{message}");
     }
 
     #[test]
