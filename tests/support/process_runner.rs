@@ -166,12 +166,38 @@ pub fn run_with_timeout(command: &mut Command, timeout: Duration, context: &str)
             captured,
         ));
     }
-    let (out, err) = captured.into_output()?;
-    Ok(Output {
-        status,
-        stdout: out,
-        stderr: err,
-    })
+    finish_captured_output(status, context, &description, captured)
+}
+
+fn finish_captured_output(
+    status: std::process::ExitStatus,
+    context: &str,
+    description: &str,
+    captured: CapturedOutput,
+) -> io::Result<Output> {
+    match (captured.stdout, captured.stderr) {
+        (Ok(stdout), Ok(stderr)) => Ok(Output {
+            status,
+            stdout,
+            stderr,
+        }),
+        (stdout, stderr) => {
+            let kind = stdout
+                .as_ref()
+                .err()
+                .or_else(|| stderr.as_ref().err())
+                .map(io::Error::kind)
+                .unwrap_or(io::ErrorKind::Other);
+            let captured = CapturedOutput { stdout, stderr };
+            Err(io::Error::new(
+                kind,
+                format!(
+                    "{context}: process exited with {status} running {description}; output capture failed{}",
+                    captured.diagnostics(),
+                ),
+            ))
+        }
+    }
 }
 
 struct CapturedOutput {
@@ -573,6 +599,38 @@ mod cleanup_tests {
             assert!(message.contains("stdout capture marker"), "{message}");
             assert!(message.contains("stderr marker"), "{message}");
         }
+    }
+
+    #[test]
+    fn test_capture_failure_preserves_exit_status_and_other_stream() {
+        use std::process::ExitStatus;
+
+        #[cfg(unix)]
+        let status = {
+            use std::os::unix::process::ExitStatusExt;
+            ExitStatus::from_raw(23 << 8)
+        };
+        #[cfg(windows)]
+        let status = {
+            use std::os::windows::process::ExitStatusExt;
+            ExitStatus::from_raw(23)
+        };
+
+        let captured = super::capture_output(Ok(FailingReader), Ok(Cursor::new(b"stderr readable marker")));
+        let error = super::finish_captured_output(
+            status,
+            "capture context",
+            "capture command",
+            captured,
+        )
+        .expect_err("capture failure must remain an I/O error");
+        assert_eq!(error.kind(), io::ErrorKind::Other);
+        let message = error.to_string();
+        assert!(message.contains("23"), "{message}");
+        assert!(message.contains("capture context"), "{message}");
+        assert!(message.contains("capture command"), "{message}");
+        assert!(message.contains("stdout capture marker"), "{message}");
+        assert!(message.contains("stderr readable marker"), "{message}");
     }
 
     #[test]
