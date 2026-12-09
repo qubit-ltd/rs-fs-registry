@@ -646,13 +646,9 @@ mod cleanup_tests {
             Ok(FailingReader(io::ErrorKind::PermissionDenied)),
             Ok(Cursor::new(b"stderr readable marker")),
         );
-        let error = super::finish_captured_output(
-            status,
-            "success capture context",
-            "success capture command",
-            captured,
-        )
-        .expect_err("capture failure must remain an I/O error after successful exit");
+        let error =
+            super::finish_captured_output(status, "success capture context", "success capture command", captured)
+                .expect_err("capture failure must remain an I/O error after successful exit");
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         let message = error.to_string();
         assert!(message.contains("0"), "{message}");

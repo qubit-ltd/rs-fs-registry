@@ -40,12 +40,7 @@ fn test_process_runner_observation_respects_deadline_and_remaining_wait() {
         PollObservation::Exited(7)
     ));
     assert!(matches!(
-        poll_observation(
-            Ok(Option::<u8>::None),
-            deadline,
-            deadline,
-            Duration::from_millis(10)
-        ),
+        poll_observation(Ok(Option::<u8>::None), deadline, deadline, Duration::from_millis(10)),
         PollObservation::TimedOut
     ));
     assert!(matches!(
@@ -90,16 +85,10 @@ fn assert_heartbeat_stopped(path: &std::path::Path) {
     while Instant::now() < deadline && observations < 5 {
         sleep(Duration::from_millis(40));
         let current = std::fs::read(path).expect("heartbeat contents");
-        assert_eq!(
-            first, current,
-            "heartbeat stopped after process runner returned"
-        );
+        assert_eq!(first, current, "heartbeat stopped after process runner returned");
         observations += 1;
     }
-    assert_eq!(
-        observations, 5,
-        "heartbeat remained stable for bounded observation"
-    );
+    assert_eq!(observations, 5, "heartbeat remained stable for bounded observation");
 }
 
 #[cfg(target_os = "linux")]
@@ -141,16 +130,9 @@ impl DescendantCleanup {
         let deadline = Instant::now() + Duration::from_secs(2);
         loop {
             // SAFETY: flock only changes the lock associated with this open file handle.
-            if unsafe {
-                libc::flock(
-                    std::os::fd::AsRawFd::as_raw_fd(&file),
-                    libc::LOCK_EX | libc::LOCK_NB,
-                )
-            } == 0
-            {
+            if unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&file), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
                 // SAFETY: release the lock acquired above on this same handle.
-                let _ =
-                    unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&file), libc::LOCK_UN) };
+                let _ = unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&file), libc::LOCK_UN) };
                 return;
             }
             let error = io::Error::last_os_error();
@@ -219,23 +201,20 @@ fn test_process_runner_descendant_exit_token_stops_ready_child() {
     command.env(HEARTBEAT, &heartbeat);
     cleanup.configure(&mut command);
     let mut child = command.spawn().expect("spawn controlled descendant");
-    cleanup
-        .wait_until_ready()
-        .expect("descendant ready handshake");
+    cleanup.wait_until_ready().expect("descendant ready handshake");
     wait_for_heartbeat(&heartbeat);
 
     drop(cleanup);
     let deadline = Instant::now() + Duration::from_secs(2);
     while Instant::now() < deadline {
-        if child
-            .try_wait()
-            .expect("poll controlled descendant")
-            .is_some()
-        {
+        if child.try_wait().expect("poll controlled descendant").is_some() {
+            child.wait().expect("reap controlled descendant");
             return;
         }
         sleep(Duration::from_millis(10));
     }
+    let _ = child.kill();
+    child.wait().expect("reap controlled descendant after timeout");
     panic!("ready descendant did not stop after its exit token was revoked");
 }
 
@@ -251,10 +230,7 @@ fn test_process_runner_missing_ready_handshake_fails_within_bound() {
         .wait_until_ready()
         .expect_err("missing ready marker is an error");
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-    assert!(
-        started.elapsed() < Duration::from_secs(3),
-        "handshake wait is bounded"
-    );
+    assert!(started.elapsed() < Duration::from_secs(3), "handshake wait is bounded");
     drop(cleanup);
     assert!(
         !directory.path().join("exit-token").exists(),
@@ -307,9 +283,7 @@ fn test_process_runner_helper() {
             std::thread::spawn(move || child.wait().expect("reap heartbeat child"));
             #[cfg(target_os = "linux")]
             {
-                let ready_marker = std::path::PathBuf::from(
-                    std::env::var_os(READY_MARKER).expect("ready marker path"),
-                );
+                let ready_marker = std::path::PathBuf::from(std::env::var_os(READY_MARKER).expect("ready marker path"));
                 wait_for_ready_marker(&ready_marker).expect("descendant ready handshake");
             }
             #[cfg(not(target_os = "linux"))]
@@ -327,9 +301,7 @@ fn test_process_runner_helper() {
             std::thread::spawn(move || child.wait().expect("reap heartbeat child"));
             #[cfg(target_os = "linux")]
             {
-                let ready_marker = std::path::PathBuf::from(
-                    std::env::var_os(READY_MARKER).expect("ready marker path"),
-                );
+                let ready_marker = std::path::PathBuf::from(std::env::var_os(READY_MARKER).expect("ready marker path"));
                 wait_for_ready_marker(&ready_marker).expect("descendant ready handshake");
             }
             #[cfg(not(target_os = "linux"))]
@@ -356,11 +328,7 @@ fn test_process_runner_helper() {
                     "lock descendant identity"
                 );
                 std::fs::write(ready_marker, b"ready").expect("publish descendant ready marker");
-                (
-                    exit_token.into(),
-                    lock,
-                    Instant::now() + Duration::from_secs(8),
-                )
+                (exit_token.into(), lock, Instant::now() + Duration::from_secs(8))
             };
             let mut count = 0_u64;
             loop {
@@ -381,22 +349,14 @@ fn test_process_runner_helper() {
 
 #[test]
 fn test_process_runner_preserves_success_and_nonzero_output() {
-    let output = run_with_timeout(
-        &mut helper("normal"),
-        Duration::from_secs(2),
-        "normal helper",
-    )
-    .expect("successful helper");
+    let output =
+        run_with_timeout(&mut helper("normal"), Duration::from_secs(2), "normal helper").expect("successful helper");
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("fixed stdout marker"));
     assert!(String::from_utf8_lossy(&output.stderr).contains("fixed stderr marker"));
 
-    let output = run_with_timeout(
-        &mut helper("failure"),
-        Duration::from_secs(2),
-        "failure helper",
-    )
-    .expect("nonzero helper is still an output");
+    let output = run_with_timeout(&mut helper("failure"), Duration::from_secs(2), "failure helper")
+        .expect("nonzero helper is still an output");
     assert_eq!(output.status.code(), Some(23));
 }
 
@@ -409,24 +369,16 @@ fn test_process_runner_rejects_success_observed_after_deadline() {
     )
     .expect("completion before deadline");
     assert!(near.status.success());
-    let late = run_with_timeout(
-        &mut helper("late-success"),
-        Duration::from_millis(100),
-        "late success",
-    )
-    .expect_err("completion after deadline must time out");
+    let late = run_with_timeout(&mut helper("late-success"), Duration::from_millis(100), "late success")
+        .expect_err("completion after deadline must time out");
     assert_eq!(late.kind(), io::ErrorKind::TimedOut);
     assert!(late.to_string().contains("late output marker"), "{late}");
 }
 
 #[test]
 fn test_process_runner_handles_large_output_without_pipe_deadlock() {
-    let output = run_with_timeout(
-        &mut helper("volume"),
-        Duration::from_secs(3),
-        "large output helper",
-    )
-    .expect("large output helper");
+    let output = run_with_timeout(&mut helper("volume"), Duration::from_secs(3), "large output helper")
+        .expect("large output helper");
     assert!(output.status.success());
     assert!(output.stdout.len() >= 8192 * 32);
     assert!(output.stderr.len() >= 8192 * 32);
@@ -447,12 +399,8 @@ fn test_process_runner_handles_large_output_without_pipe_deadlock() {
 #[test]
 fn test_process_runner_times_out_with_context_and_partial_output() {
     let started = Instant::now();
-    let error = run_with_timeout(
-        &mut helper("hang"),
-        Duration::from_millis(300),
-        "unique helper context",
-    )
-    .expect_err("helper should time out");
+    let error = run_with_timeout(&mut helper("hang"), Duration::from_millis(300), "unique helper context")
+        .expect_err("helper should time out");
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
     let message = error.to_string();
     assert!(message.contains("unique helper context"), "{message}");
@@ -469,18 +417,12 @@ fn assert_process_runner_timeout_stops_grandchild() {
     command.env(HEARTBEAT, &heartbeat);
     #[cfg(target_os = "linux")]
     cleanup.configure(&mut command);
-    let error = run_with_timeout(
-        &mut command,
-        Duration::from_millis(300),
-        "grandchild context",
-    )
-    .expect_err("helper should time out");
+    let error = run_with_timeout(&mut command, Duration::from_millis(300), "grandchild context")
+        .expect_err("helper should time out");
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
     #[cfg(target_os = "linux")]
     {
-        cleanup
-            .wait_until_ready()
-            .expect("ready handshake before timeout");
+        cleanup.wait_until_ready().expect("ready handshake before timeout");
         wait_for_heartbeat(&heartbeat);
         assert_heartbeat_stopped(&heartbeat);
         // Timeout cleanup should release the descendant lock before returning.
