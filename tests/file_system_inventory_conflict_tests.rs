@@ -28,6 +28,7 @@ use qubit_spi::ServiceProvider;
 use qubit_spi::ServiceSpec;
 use qubit_spi::SyncServiceSpec;
 use qubit_spi::error::ProviderFailure;
+use qubit_spi::error::ProviderInventoryBuildError;
 use qubit_spi::error::RegistryMutationError;
 
 struct DuplicateProvider;
@@ -78,6 +79,21 @@ fn test_inventory_conflict_preserves_source_and_reason() {
     let converted: FsError = FileSystemRegistryError::InventoryBuild(build_error).into();
     assert_eq!(converted.kind(), FsErrorKind::Conflict);
     assert!(std::error::Error::source(&converted).is_some());
+    assert!(
+        converted
+            .to_string()
+            .contains("filesystem inventory registration conflict")
+    );
+    let registry_error = std::error::Error::source(&converted)
+        .expect("registry error source")
+        .downcast_ref::<FileSystemRegistryError>()
+        .expect("typed registry error");
+    assert!(
+        std::error::Error::source(registry_error)
+            .expect("inventory build source")
+            .downcast_ref::<ProviderInventoryBuildError>()
+            .is_some()
+    );
 }
 
 #[cfg(feature = "async")]
@@ -194,9 +210,31 @@ fn test_inventory_ambiguity_preserves_source_and_safe_formatting() {
 
     let error = FileSystemRegistryError::InventoryBuild(build_error);
     assert_eq!(error.reason_code(), "inventory_source_ambiguity");
-    assert!(std::error::Error::source(&error).is_some());
+    assert!(
+        std::error::Error::source(&error)
+            .expect("inventory source")
+            .downcast_ref::<ProviderInventoryBuildError>()
+            .is_some()
+    );
     let formatted = error.to_string();
     assert!(formatted.contains("inventory_source_ambiguity"));
     assert!(formatted.contains("<unknown>"));
     assert!(!formatted.contains("private-provider-secret"));
+    let converted: FsError = error.into();
+    assert_eq!(converted.kind(), FsErrorKind::Conflict);
+    assert!(
+        converted
+            .to_string()
+            .contains("filesystem inventory submission source is ambiguous")
+    );
+    let registry_error = std::error::Error::source(&converted)
+        .expect("registry error source")
+        .downcast_ref::<FileSystemRegistryError>()
+        .expect("typed registry error");
+    assert!(
+        std::error::Error::source(registry_error)
+            .expect("inventory build source")
+            .downcast_ref::<ProviderInventoryBuildError>()
+            .is_some()
+    );
 }

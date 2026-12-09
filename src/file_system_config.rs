@@ -22,9 +22,11 @@ use crate::CredentialRef;
 ///
 /// The [`ConnectionUri`] retains the redaction-policy snapshot captured when
 /// it was parsed. Credential validation inspects URI components against that
-/// snapshot and the immutable standard sensitivity floor. Username-only
-/// userinfo (for example, `s3://reports-user@bucket/key`) is not a secret and
-/// may accompany a [`CredentialRef`]. If inspection is invalid or cannot
+/// snapshot and the immutable standard sensitivity floor. Under the standard
+/// URI policy, complete inspection permits username-only userinfo (for
+/// example, `s3://reports-user@bucket/key`) to accompany a [`CredentialRef`],
+/// provided no other sensitive component is present. An explicit policy may
+/// classify usernames as sensitive. If inspection is invalid or cannot
 /// complete within its safety budget, the URI is conservatively treated as
 /// containing a secret.
 ///

@@ -107,8 +107,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 `CredentialRef` 仅标识凭据来源，不能存放秘密值。
 
 凭据检测使用 `ConnectionUri` 解析时捕获的脱敏策略快照，并始终应用标准敏感度下限。
-仅用户名的 userinfo（例如 `s3://reports-user@bucket/key`）可以使用；检测无效或无法完成时，
-会保守地按包含秘密处理。metadata 键按标准敏感度策略校验，值仍会保留且只能通过显式读取访问。
+在标准 URI 策略下，只有检查完整且不存在其他敏感成分时，仅用户名的 userinfo
+（例如 `s3://reports-user@bucket/key`）才可与外部引用并存。显式 URI 策略可以将用户名分类为敏感；
+检测无效或无法完成时，会保守地按包含秘密处理。metadata 键按标准敏感度策略校验，值仍会保留且只能通过显式读取访问。
 Provider 必须返回不含凭据且位置信息干净的规范 URI。
 
 解析只校验声明的属性，不证明文件已存在。URI 解码和存储操作由提供者负责。
@@ -155,6 +156,9 @@ python3 scripts/check_published_docs.py . --mode published
 异步解析附录。应针对准备发布的同一源码状态运行。`published` 模式则从 crates.io
 下载最新 registry 归档并检查该归档自带的 Rustdoc 与 Markdown，不会验证当前候选的 Markdown。
 两种模式都只从 crates.io 解析依赖，缺少发布版本时不会回退到本地源码。
+
+标记为 `local` 的 Markdown 示例依赖 sibling local-provider 工作区，因此源码示例 runner
+和发布检查器都会跳过这些示例。请针对该工作区手工核对；自动检查覆盖其余非 `local` 分组。
 
 已发布的 0.8.2 可与 `qubit-fs` 0.3.3 和 `qubit-fs-local` 0.11.2 配合使用。当前
 0.8.3 源码候选改为要求 `qubit-fs ^0.4`，但 crates.io 尚无匹配版本，因此 candidate

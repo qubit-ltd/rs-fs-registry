@@ -54,6 +54,10 @@ These commands describe the 0.8.3 source candidate but cannot yet resolve from
 crates.io because `qubit-fs ^0.4` is not published. The examples below require
 the sibling source workspace; check them from this repository with
 `cargo test --locked --all-features --test integration_tests readme_examples_tests::test_shipped_markdown_rust_examples_run -- --nocapture`.
+Examples tagged `local` are skipped by both this source runner and the publication
+checker because they require the sibling local-provider workspace. Review those
+examples manually against that workspace; the automated runner checks the
+non-`local` groups.
 The currently published compatible line is registry 0.8.2, `qubit-fs` 0.3.3,
 and local provider 0.11.2. To install that older line instead, use:
 
@@ -237,8 +241,10 @@ errors retain ordered provider attempts and the decisive failure.
 
 Synchronous resolution calls the selected provider's `create_configured` while
 the method runs. Async resolution validates configuration and captures the
-provider snapshot before returning its future; `create_configured_async` starts
-when that future is polled. Inventory registration factories have already run
+provider snapshot before returning its future. When that future is polled, it
+calls `AsyncServiceProvider::create_configured` and polls the future returned by
+that method; a panic from the method or returned future propagates at that poll.
+Inventory registration factories have already run
 inside `from_inventory` before it returns the registry; those are distinct
 from the service-creation calls made during resolution.
 
@@ -271,10 +277,12 @@ secret and an external `CredentialRef` occupy the same slot. The reason code is
 safe structured data and contains no URI, reference, or secret payload.
 
 The URI carries the redaction-policy snapshot captured when it was parsed;
-registry checks also apply the standard sensitivity floor. Username-only
-userinfo such as `s3://reports-user@bucket/key` is allowed beside a reference.
-An invalid component or inspection that exceeds its budget is conservatively
-treated as secret-bearing. `NonSensitiveMetadata` validates keys against the
+registry checks also apply the standard sensitivity floor. Under the standard
+URI policy, complete inspection permits username-only userinfo such as
+`s3://reports-user@bucket/key` beside a reference only when no other sensitive
+component is present. An explicit URI policy may classify usernames as
+sensitive. An invalid component or inspection that exceeds its budget is
+conservatively treated as secret-bearing. `NonSensitiveMetadata` validates keys against the
 standard sensitivity policy, but retains values unchanged. Read values
 explicitly when needed and apply an output policy before logging them. Providers
 are responsible for returning canonical URIs with clean, credential-free
@@ -504,8 +512,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ### Referencing credentials
 
-A username alone is not an embedded secret. Passwords and sensitive query
-values conflict with an external reference. This example shows the exact error
+A username alone under the standard URI policy is not an embedded secret when
+inspection is complete and no other sensitive component is present; an explicit
+policy may classify it as sensitive. Passwords and sensitive query values
+conflict with an external reference. This example shows the exact error
 boundary without connecting to any storage service:
 
 ```rust
