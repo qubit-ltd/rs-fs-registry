@@ -8,6 +8,7 @@
 //! Executes the shipped examples against manifest-owned dependency versions.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -724,7 +725,11 @@ pub fn check_documents_for_source(root: &Path, source: DependencySource, publish
     let input = manifest(root);
     let package = input["package"]["name"].as_str().expect("package name");
     let workspace = TempDir::new().expect("isolated documentation workspace");
-    let target = workspace.path().join("target");
+    let target = source_target_directory(
+        workspace.path(),
+        std::env::var_os("CARGO_TARGET_DIR"),
+        &std::env::current_dir().expect("read caller working directory"),
+    );
     let mut group_evidence = Vec::new();
     for asynchronous in [false, true] {
         for local in [false, true] {
@@ -745,7 +750,10 @@ pub fn check_documents_for_source(root: &Path, source: DependencySource, publish
                         .enumerate()
                         .filter(|(_, s)| (s.asynchronous, s.local, s.inventory) == (asynchronous, local, inventory))
                     {
-                        let name = format!("document_{document_index}_{index}");
+                        let name = format!(
+                            "document_{}_{document_index}_{index}",
+                            group.replace('-', "_")
+                        );
                         fs::write(project.join("src/bin").join(format!("{name}.rs")), snippet.source)
                             .expect("write program");
                         programs.push((
@@ -896,5 +904,19 @@ pub fn check_documents_for_source(root: &Path, source: DependencySource, publish
             serde_json::to_vec_pretty(&evidence).expect("serialize documentation evidence"),
         )
         .expect("write documentation evidence");
+    }
+}
+
+/// Selects the target directory while preserving the caller's interpretation
+/// of relative `CARGO_TARGET_DIR` values.
+pub fn source_target_directory(
+    workspace: &Path,
+    configured: Option<OsString>,
+    caller_directory: &Path,
+) -> PathBuf {
+    match configured.map(PathBuf::from) {
+        Some(path) if path.is_absolute() => path,
+        Some(path) => caller_directory.join(path),
+        None => workspace.join("target"),
     }
 }
