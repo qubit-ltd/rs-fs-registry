@@ -750,10 +750,7 @@ pub fn check_documents_for_source(root: &Path, source: DependencySource, publish
                         .enumerate()
                         .filter(|(_, s)| (s.asynchronous, s.local, s.inventory) == (asynchronous, local, inventory))
                     {
-                        let name = format!(
-                            "document_{}_{document_index}_{index}",
-                            group.replace('-', "_")
-                        );
+                        let name = format!("document_{}_{document_index}_{index}", group.replace('-', "_"));
                         fs::write(project.join("src/bin").join(format!("{name}.rs")), snippet.source)
                             .expect("write program");
                         programs.push((
@@ -909,11 +906,7 @@ pub fn check_documents_for_source(root: &Path, source: DependencySource, publish
 
 /// Selects the target directory while preserving the caller's interpretation
 /// of relative `CARGO_TARGET_DIR` values.
-pub fn source_target_directory(
-    workspace: &Path,
-    configured: Option<OsString>,
-    caller_directory: &Path,
-) -> PathBuf {
+pub fn source_target_directory(workspace: &Path, configured: Option<OsString>, caller_directory: &Path) -> PathBuf {
     match configured.map(PathBuf::from) {
         Some(path) if path.is_absolute() => path,
         Some(path) => caller_directory.join(path),

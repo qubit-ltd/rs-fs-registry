@@ -34,12 +34,7 @@ fn test_process_runner_observation_respects_deadline_and_remaining_wait() {
         PollObservation::Exited(7)
     ));
     assert!(matches!(
-        poll_observation(
-            Ok(Option::<u8>::None),
-            deadline,
-            deadline,
-            Duration::from_millis(10)
-        ),
+        poll_observation(Ok(Option::<u8>::None), deadline, deadline, Duration::from_millis(10)),
         PollObservation::TimedOut
     ));
     assert!(matches!(
@@ -84,16 +79,10 @@ fn assert_heartbeat_stopped(path: &std::path::Path) {
     while Instant::now() < deadline && observations < 5 {
         sleep(Duration::from_millis(40));
         let current = std::fs::read(path).expect("heartbeat contents");
-        assert_eq!(
-            first, current,
-            "heartbeat stopped after process runner returned"
-        );
+        assert_eq!(first, current, "heartbeat stopped after process runner returned");
         observations += 1;
     }
-    assert_eq!(
-        observations, 5,
-        "heartbeat remained stable for bounded observation"
-    );
+    assert_eq!(observations, 5, "heartbeat remained stable for bounded observation");
 }
 
 #[test]
@@ -144,19 +133,13 @@ fn test_process_runner_helper() {
         "parent-exits" => {
             let path = std::env::var_os(HEARTBEAT).expect("heartbeat path");
             let mut child = helper("heartbeat");
-            let mut child = child
-                .env(HEARTBEAT, &path)
-                .spawn()
-                .expect("spawn heartbeat child");
+            let mut child = child.env(HEARTBEAT, &path).spawn().expect("spawn heartbeat child");
             std::thread::spawn(move || child.wait().expect("reap heartbeat child"));
             let deadline = Instant::now() + Duration::from_secs(2);
             while !std::path::Path::new(&path).exists() && Instant::now() < deadline {
                 sleep(Duration::from_millis(10));
             }
-            assert!(
-                std::path::Path::new(&path).exists(),
-                "heartbeat child started"
-            );
+            assert!(std::path::Path::new(&path).exists(), "heartbeat child started");
         }
         "heartbeat" => {
             let path = std::env::var_os(HEARTBEAT).expect("heartbeat path");
@@ -173,22 +156,14 @@ fn test_process_runner_helper() {
 
 #[test]
 fn test_process_runner_preserves_success_and_nonzero_output() {
-    let output = run_with_timeout(
-        &mut helper("normal"),
-        Duration::from_secs(2),
-        "normal helper",
-    )
-    .expect("successful helper");
+    let output =
+        run_with_timeout(&mut helper("normal"), Duration::from_secs(2), "normal helper").expect("successful helper");
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("fixed stdout marker"));
     assert!(String::from_utf8_lossy(&output.stderr).contains("fixed stderr marker"));
 
-    let output = run_with_timeout(
-        &mut helper("failure"),
-        Duration::from_secs(2),
-        "failure helper",
-    )
-    .expect("nonzero helper is still an output");
+    let output = run_with_timeout(&mut helper("failure"), Duration::from_secs(2), "failure helper")
+        .expect("nonzero helper is still an output");
     assert_eq!(output.status.code(), Some(23));
 }
 
@@ -201,24 +176,16 @@ fn test_process_runner_rejects_success_observed_after_deadline() {
     )
     .expect("completion before deadline");
     assert!(near.status.success());
-    let late = run_with_timeout(
-        &mut helper("late-success"),
-        Duration::from_millis(100),
-        "late success",
-    )
-    .expect_err("completion after deadline must time out");
+    let late = run_with_timeout(&mut helper("late-success"), Duration::from_millis(100), "late success")
+        .expect_err("completion after deadline must time out");
     assert_eq!(late.kind(), io::ErrorKind::TimedOut);
     assert!(late.to_string().contains("late output marker"), "{late}");
 }
 
 #[test]
 fn test_process_runner_handles_large_output_without_pipe_deadlock() {
-    let output = run_with_timeout(
-        &mut helper("volume"),
-        Duration::from_secs(3),
-        "large output helper",
-    )
-    .expect("large output helper");
+    let output = run_with_timeout(&mut helper("volume"), Duration::from_secs(3), "large output helper")
+        .expect("large output helper");
     assert!(output.status.success());
     assert!(output.stdout.len() >= 8192 * 32);
     assert!(output.stderr.len() >= 8192 * 32);
@@ -239,12 +206,8 @@ fn test_process_runner_handles_large_output_without_pipe_deadlock() {
 #[test]
 fn test_process_runner_times_out_with_context_and_partial_output() {
     let started = Instant::now();
-    let error = run_with_timeout(
-        &mut helper("hang"),
-        Duration::from_millis(300),
-        "unique helper context",
-    )
-    .expect_err("helper should time out");
+    let error = run_with_timeout(&mut helper("hang"), Duration::from_millis(300), "unique helper context")
+        .expect_err("helper should time out");
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
     let message = error.to_string();
     assert!(message.contains("unique helper context"), "{message}");
@@ -257,12 +220,8 @@ fn assert_process_runner_timeout_stops_grandchild() {
     let heartbeat = directory.path().join("heartbeat");
     let mut command = helper("grandparent");
     command.env(HEARTBEAT, &heartbeat);
-    let error = run_with_timeout(
-        &mut command,
-        Duration::from_millis(300),
-        "grandchild context",
-    )
-    .expect_err("helper should time out");
+    let error = run_with_timeout(&mut command, Duration::from_millis(300), "grandchild context")
+        .expect_err("helper should time out");
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
     assert_heartbeat_stopped(&heartbeat);
 }

@@ -409,12 +409,9 @@ fn test_graph_checks_registry_features() {
     };
     check_graph(&acceptable_graph, "qubit-fs-registry", root, graph_options);
     let mut rejected_graph = acceptable_graph.clone();
-    rejected_graph["packages"][2]["source"] =
-        serde_json::json!("git+https://example.invalid/example-dependency");
-    let rejection = std::panic::catch_unwind(|| {
-        check_graph(&rejected_graph, "qubit-fs-registry", root, graph_options)
-    })
-    .expect_err("a git dependency source must be rejected");
+    rejected_graph["packages"][2]["source"] = serde_json::json!("git+https://example.invalid/example-dependency");
+    let rejection = std::panic::catch_unwind(|| check_graph(&rejected_graph, "qubit-fs-registry", root, graph_options))
+        .expect_err("a git dependency source must be rejected");
     let diagnostic = rejection
         .downcast_ref::<String>()
         .map(String::as_str)

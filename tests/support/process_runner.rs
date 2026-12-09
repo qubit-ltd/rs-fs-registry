@@ -43,9 +43,7 @@ pub(crate) fn poll_observation<T>(
     }
     match result {
         Ok(Some(status)) => PollObservation::Exited(status),
-        Ok(None) => PollObservation::Running(
-            poll_interval.min(deadline.saturating_duration_since(observed_at)),
-        ),
+        Ok(None) => PollObservation::Running(poll_interval.min(deadline.saturating_duration_since(observed_at))),
         Err(error) => PollObservation::Failed(error),
     }
 }
@@ -56,10 +54,7 @@ enum ChildWait {
     Failed(io::Error),
 }
 
-fn wait_for_exit_until(
-    deadline: Instant,
-    mut try_wait: impl FnMut() -> io::Result<bool>,
-) -> ChildWait {
+fn wait_for_exit_until(deadline: Instant, mut try_wait: impl FnMut() -> io::Result<bool>) -> ChildWait {
     loop {
         match try_wait() {
             Ok(true) => return ChildWait::Reaped,
@@ -116,11 +111,7 @@ fn describe_child_wait(wait: ChildWait) -> String {
 }
 
 /// Runs a test-support command with a deadline and retains output on failure.
-pub fn run_with_timeout(
-    command: &mut Command,
-    timeout: Duration,
-    context: &str,
-) -> io::Result<Output> {
+pub fn run_with_timeout(command: &mut Command, timeout: Duration, context: &str) -> io::Result<Output> {
     let stdout = NamedTempFile::new()?;
     let stderr = NamedTempFile::new()?;
     let stdout_file = stdout.reopen()?;
@@ -137,8 +128,7 @@ pub fn run_with_timeout(
     })?;
     let deadline = Instant::now() + timeout;
     let status = loop {
-        let observation =
-            poll_observation(child.try_wait(), Instant::now(), deadline, POLL_INTERVAL);
+        let observation = poll_observation(child.try_wait(), Instant::now(), deadline, POLL_INTERVAL);
         match observation {
             PollObservation::Exited(status) => break status,
             PollObservation::Running(wait) => sleep(wait),
@@ -148,9 +138,7 @@ pub fn run_with_timeout(
                 return Err(with_capture_diagnostics(
                     io::Error::new(
                         io::ErrorKind::TimedOut,
-                        format!(
-                            "{context}: timed out after {timeout:?} running {description}; cleanup: {cleanup}"
-                        ),
+                        format!("{context}: timed out after {timeout:?} running {description}; cleanup: {cleanup}"),
                     ),
                     captured,
                 ));
@@ -161,9 +149,7 @@ pub fn run_with_timeout(
                 return Err(with_capture_diagnostics(
                     io::Error::new(
                         error.kind(),
-                        format!(
-                            "{context}: wait failed for {description}: {error}; cleanup: {cleanup}"
-                        ),
+                        format!("{context}: wait failed for {description}: {error}; cleanup: {cleanup}"),
                     ),
                     captured,
                 ));
@@ -218,11 +204,7 @@ fn with_capture_diagnostics(error: io::Error, captured: CapturedOutput) -> io::E
     let kind = error.kind();
     io::Error::new(
         kind,
-        format!(
-            "{}{diagnostics}",
-            error,
-            diagnostics = captured.diagnostics()
-        ),
+        format!("{}{diagnostics}", error, diagnostics = captured.diagnostics()),
     )
 }
 
@@ -244,10 +226,7 @@ fn job_assignment_failure(
     )
 }
 
-fn capture_output<R1: Read, R2: Read>(
-    stdout: io::Result<R1>,
-    stderr: io::Result<R2>,
-) -> CapturedOutput {
+fn capture_output<R1: Read, R2: Read>(stdout: io::Result<R1>, stderr: io::Result<R2>) -> CapturedOutput {
     fn capture<R: Read>(reader: io::Result<R>) -> io::Result<Vec<u8>> {
         let mut bytes = Vec::new();
         reader?.read_to_end(&mut bytes)?;
@@ -267,6 +246,7 @@ fn close_process_handle(
 ) -> Result<(), (std::os::windows::io::OwnedHandle, io::Error)> {
     use std::os::windows::io::FromRawHandle;
     use std::os::windows::io::IntoRawHandle;
+
     use windows_sys::Win32::Foundation::CloseHandle;
 
     let raw = handle.into_raw_handle();
@@ -375,8 +355,7 @@ fn spawn_contained(command: &mut Command) -> io::Result<(Child, ProcessTreeGuard
         ));
     }
     // SAFETY: `child.id()` names the newly spawned suspended process.
-    let process: HANDLE =
-        unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, child.id()) };
+    let process: HANDLE = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, child.id()) };
     if process.is_null() {
         let error = io::Error::last_os_error();
         let rollback = bounded_child_cleanup(&mut child, Instant::now(), FINAL_REAP_WAIT);
@@ -389,9 +368,7 @@ fn spawn_contained(command: &mut Command) -> io::Result<(Child, ProcessTreeGuard
     // remains suspended until assignment and handle cleanup have completed.
     let process = unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(process.cast()) };
     // SAFETY: both handles are live and the child has not resumed yet.
-    let assigned = unsafe {
-        AssignProcessToJobObject(job.as_raw_handle().cast(), process.as_raw_handle().cast())
-    };
+    let assigned = unsafe { AssignProcessToJobObject(job.as_raw_handle().cast(), process.as_raw_handle().cast()) };
     if assigned == 0 {
         let error = io::Error::last_os_error();
         return Err(job_assignment_failure(
@@ -588,8 +565,7 @@ mod cleanup_tests {
             (io::ErrorKind::Other, "try_wait marker"),
             (io::ErrorKind::Other, "cleanup marker"),
         ] {
-            let captured =
-                super::capture_output(Ok(FailingReader), Ok(Cursor::new(b"stderr marker")));
+            let captured = super::capture_output(Ok(FailingReader), Ok(Cursor::new(b"stderr marker")));
             let error = super::with_capture_diagnostics(io::Error::new(kind, expected), captured);
             assert_eq!(error.kind(), kind);
             let message = error.to_string();
@@ -602,9 +578,7 @@ mod cleanup_tests {
     #[test]
     fn test_successful_path_keeps_capture_io_error_semantics() {
         let captured = super::capture_output(Ok(FailingReader), Ok(Cursor::new(b"stderr marker")));
-        let error = captured
-            .into_output()
-            .expect_err("stdout read failure is an I/O error");
+        let error = captured.into_output().expect_err("stdout read failure is an I/O error");
         assert_eq!(error.kind(), io::ErrorKind::Other);
         assert!(error.to_string().contains("stdout capture marker"));
     }
