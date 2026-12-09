@@ -253,11 +253,37 @@ fn test_process_runner_descendant_exit_token_stops_ready_child() {
     drop(cleanup);
     let deadline = Instant::now() + Duration::from_secs(2);
     while Instant::now() < deadline {
-        if let Some(status) = child.try_wait().expect("poll controlled descendant") {
-            assert!(status.success(), "descendant exited unsuccessfully: {status}");
-            return;
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                assert!(status.success(), "descendant exited unsuccessfully: {status}");
+                return;
+            }
+            Ok(None) => sleep(Duration::from_millis(10)),
+            Err(poll_error) => {
+                let kill_outcome = child.kill();
+                let reap_deadline = Instant::now() + Duration::from_secs(2);
+                let mut last_reap_poll_error = None;
+                let reap_outcome = loop {
+                    match child.try_wait() {
+                        Ok(Some(status)) => break format!("reaped with exit status {status}"),
+                        Ok(None) if Instant::now() < reap_deadline => {
+                            sleep(Duration::from_millis(10));
+                        }
+                        Ok(None) => break "timed out waiting to reap child".to_owned(),
+                        Err(error) if Instant::now() < reap_deadline => {
+                            last_reap_poll_error = Some(error);
+                            sleep(Duration::from_millis(10));
+                        }
+                        Err(error) => {
+                            break format!("reap polling failed: {error}; last error: {last_reap_poll_error:?}");
+                        }
+                    }
+                };
+                panic!(
+                    "polling controlled descendant failed: {poll_error}; kill outcome: {kill_outcome:?}; reap outcome: {reap_outcome}"
+                );
+            }
         }
-        sleep(Duration::from_millis(10));
     }
     let _ = child.kill();
     let status = child.wait().expect("reap controlled descendant after timeout");
