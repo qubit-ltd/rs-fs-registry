@@ -88,3 +88,7 @@ windows-sys = { version = "^0.61", features = ["Win32_Foundation", "Win32_Securi
 
 [package.metadata.documentation.dependencies]
 futures = { version = "^0.3", async-only = true }
+
+[workspace.metadata.rs-infra.path-dependencies."../rs-fs"]
+git = "https://github.com/qubit-ltd/rs-fs.git"
+branch = "dev-starfish"
