@@ -67,7 +67,7 @@ required-features = ["inventory"]
 
 [dependencies]
 qubit-fs = { version = "^0.4", path = "../rs-fs", default-features = false }
-qubit-redact = { version = "^0.10" }
+qubit-redact = { version = "^0.11" }
 qubit-spi = "^0.14"
 
 [lints.rust]
