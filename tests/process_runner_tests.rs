@@ -256,22 +256,24 @@ fn test_process_runner_descendant_exit_token_stops_ready_child() {
     command.env(HEARTBEAT, &heartbeat);
     cleanup.configure(&mut command);
     let mut child = command.spawn().expect("spawn controlled descendant");
-    cleanup
-        .wait_until_ready(&heartbeat)
-        .expect("descendant ready handshake includes heartbeat");
+    if let Err(error) = cleanup.wait_until_ready(&heartbeat) {
+        let _ = child.kill();
+        let reap = child.wait();
+        panic!("descendant ready handshake failed: {error}; child reap: {reap:?}");
+    }
 
     drop(cleanup);
     let deadline = Instant::now() + Duration::from_secs(2);
     while Instant::now() < deadline {
-        if child.try_wait().expect("poll controlled descendant").is_some() {
-            child.wait().expect("reap controlled descendant");
+        if let Some(status) = child.try_wait().expect("poll controlled descendant") {
+            assert!(status.success(), "descendant exited unsuccessfully: {status}");
             return;
         }
         sleep(Duration::from_millis(10));
     }
     let _ = child.kill();
-    child.wait().expect("reap controlled descendant after timeout");
-    panic!("ready descendant did not stop after its exit token was revoked");
+    let status = child.wait().expect("reap controlled descendant after timeout");
+    panic!("ready descendant timed out after exit token revocation; killed child: {status}");
 }
 
 #[cfg(target_os = "linux")]
@@ -393,8 +395,11 @@ fn test_process_runner_helper() {
             let mut count = 0_u64;
             loop {
                 #[cfg(target_os = "linux")]
-                if !alive.0.exists() || Instant::now() >= alive.2 {
+                if !alive.0.exists() {
                     return;
+                }
+                if Instant::now() >= alive.2 {
+                    panic!("descendant exit token was not revoked within eight seconds");
                 }
                 count += 1;
                 println!("descendant write {count}");
