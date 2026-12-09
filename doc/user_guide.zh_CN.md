@@ -575,8 +575,9 @@ CI feature 矩阵会检查默认组合、仅 `async`、仅 `inventory`，以及 
 python3 scripts/check_published_docs.py .
 ```
 
-该命令打包当前源码，在归档上运行默认和全部 feature 的 Rustdoc 测试，并执行所有随包
-Markdown 示例。修改源码、manifest 或示例后应重跑；准备发布时也要针对同一源码 ref
+该命令打包当前源码，在归档上运行默认和全部 feature 的 Rustdoc 测试，并处理 runner 列出的六份
+Markdown 文档。它会编译并执行非 `local` 分组中的可执行示例；`rust,no_run` 示例只编译、不执行，
+`local` 分组会跳过，须手工核对。修改源码、manifest 或示例后应重跑；准备发布时也要针对同一源码 ref
 运行。若要对照最新已发布 registry 归档，运行：
 
 ```bash

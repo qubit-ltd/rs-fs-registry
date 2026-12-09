@@ -650,9 +650,12 @@ candidate command is:
 python3 scripts/check_published_docs.py .
 ```
 
-This packages the current source and checks its default and all-feature
-Rustdoc tests plus every shipped Markdown example. Run it after changing source,
-the manifest, or examples, and on the exact source ref intended for release.
+This packages the current source, checks its default and all-feature Rustdoc
+tests, and processes the six Markdown documents listed by the runner. It compiles
+and executes runnable examples in non-`local` groups. `rust,no_run` examples are
+compiled but not executed; `local` groups are skipped and need manual review.
+Run it after changing source, the manifest, or examples, and on the exact source
+ref intended for release.
 For comparison with the latest published registry archive, run:
 
 ```bash
