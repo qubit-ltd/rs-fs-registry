@@ -129,7 +129,7 @@ class PublishedDocsTests(unittest.TestCase):
         cases.append((empty, "groups"))
         empty_examples = json.loads(json.dumps(evidence)); empty_examples["groups"][0]["examples"] = []
         cases.append((empty_examples, "examples"))
-        missing_registry = json.loads(json.dumps(evidence)); missing_registry["groups"][0]["packages"].pop(0)
+        missing_registry = json.loads(json.dumps(evidence)); missing_registry["groups"][0]["packages"] = [package("qubit-fs")]
         cases.append((missing_registry, "registry identity"))
         duplicate_group = json.loads(json.dumps(evidence)); duplicate_group["groups"].append(json.loads(json.dumps(duplicate_group["groups"][0])))
         cases.append((duplicate_group, "duplicate"))
