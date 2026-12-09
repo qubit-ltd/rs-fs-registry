@@ -28,7 +28,7 @@ use qubit_fs_registry::CredentialRef;
 use qubit_fs_registry::FileSystemConfig;
 use qubit_fs_registry::FileSystemRegistryError;
 use qubit_fs_registry::FileSystemSpec;
-use qubit_redact_uri_policy::RedactionPolicy;
+use qubit_redact::RedactionPolicy;
 use qubit_spi::AsyncServiceProvider;
 use qubit_spi::FallbackPolicy;
 use qubit_spi::ProviderDescriptor;

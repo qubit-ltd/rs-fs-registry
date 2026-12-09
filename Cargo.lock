@@ -280,7 +280,7 @@ dependencies = [
  "qubit-budget",
  "qubit-io",
  "qubit-operation",
- "qubit-redact 0.10.6",
+ "qubit-redact",
 ]
 
 [[package]]
@@ -290,8 +290,7 @@ dependencies = [
  "futures",
  "libc",
  "qubit-fs",
- "qubit-redact 0.10.6",
- "qubit-redact 0.11.2",
+ "qubit-redact",
  "qubit-spi",
  "serde_json",
  "tempfile",
@@ -319,20 +318,11 @@ dependencies = [
 
 [[package]]
 name = "qubit-redact"
-version = "0.10.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40d6ca4819b6d6dc785603ead21d9dc56b8811cac7f38cb2a2fa1ad9939fca30"
-dependencies = [
- "fluent-uri",
- "qubit-budget",
-]
-
-[[package]]
-name = "qubit-redact"
 version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee3f546a5a6957a1b729c89148eb1927550691b8843685db6e906f97012fca53"
 dependencies = [
+ "fluent-uri",
  "qubit-budget",
 ]
 

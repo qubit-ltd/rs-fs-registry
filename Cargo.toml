@@ -74,7 +74,6 @@ qubit-spi = "^0.14"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)'] }
 
 [dev-dependencies]
-qubit-redact-uri-policy = { package = "qubit-redact", version = "^0.10" }
 toml = "^1.2"
 serde_json = "^1.0"
 tempfile = "^3.27"
