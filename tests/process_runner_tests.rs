@@ -102,13 +102,13 @@ impl DescendantCleanup {
 #[cfg(target_os = "linux")]
 impl Drop for DescendantCleanup {
     fn drop(&mut self) {
-        if self.armed {
-            if let Ok(pid) = std::fs::read_to_string(&self.pid_path).and_then(|pid| {
+        if self.armed
+            && let Ok(pid) = std::fs::read_to_string(&self.pid_path).and_then(|pid| {
                 pid.parse::<i32>()
                     .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-            }) {
-                let _ = unsafe { libc::kill(pid, libc::SIGKILL) };
-            }
+            })
+        {
+            let _ = unsafe { libc::kill(pid, libc::SIGKILL) };
         }
     }
 }
@@ -161,9 +161,7 @@ fn assert_descendant_writes_match_capture(output: &std::process::Output, path: &
         captured <= final_heartbeat + 1,
         "captured write {captured}, heartbeat {final_heartbeat}"
     );
-    eprintln!(
-        "descendant write ordering: captured={captured}, final heartbeat={final_heartbeat}"
-    );
+    eprintln!("descendant write ordering: captured={captured}, final heartbeat={final_heartbeat}");
 }
 
 #[test]
@@ -236,8 +234,7 @@ fn test_process_runner_helper() {
         "heartbeat" => {
             let path = std::env::var_os(HEARTBEAT).expect("heartbeat path");
             if let Some(pid_path) = std::env::var_os(DESCENDANT_PID) {
-                std::fs::write(pid_path, std::process::id().to_string())
-                    .expect("write descendant pid");
+                std::fs::write(pid_path, std::process::id().to_string()).expect("write descendant pid");
             }
             let mut count = 0_u64;
             loop {

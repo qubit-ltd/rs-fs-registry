@@ -253,8 +253,8 @@ impl AsyncFileSystemRegistry {
     ///
     /// Validation and provider snapshotting occur before this method returns;
     /// the resulting future owns both the configuration and snapshot. Errors
-    /// from that preflight are yielded by the future without calling a provider.
-    /// Only a valid snapshot starts the SPI provider's
+    /// from that preflight are yielded by the future without calling a
+    /// provider. Only a valid snapshot starts the SPI provider's
     /// `AsyncServiceProvider::create_configured` method and polls the future
     /// that method creates. A panic from either operation propagates from that
     /// poll.
@@ -273,8 +273,8 @@ impl AsyncFileSystemRegistry {
     /// # Returns
     ///
     /// A `Send + 'static` future yielding the configured asynchronous
-    /// filesystem, decoded path, and canonical URI. Preflight errors are yielded
-    /// by the future without calling a provider.
+    /// filesystem, decoded path, and canonical URI. Preflight errors are
+    /// yielded by the future without calling a provider.
     ///
     /// # Errors
     ///

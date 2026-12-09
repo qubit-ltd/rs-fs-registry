@@ -176,11 +176,7 @@ fn finish_captured_output(
     captured: CapturedOutput,
 ) -> io::Result<Output> {
     match (captured.stdout, captured.stderr) {
-        (Ok(stdout), Ok(stderr)) => Ok(Output {
-            status,
-            stdout,
-            stderr,
-        }),
+        (Ok(stdout), Ok(stderr)) => Ok(Output { status, stdout, stderr }),
         (stdout, stderr) => {
             let kind = stdout
                 .as_ref()
@@ -617,13 +613,8 @@ mod cleanup_tests {
         };
 
         let captured = super::capture_output(Ok(FailingReader), Ok(Cursor::new(b"stderr readable marker")));
-        let error = super::finish_captured_output(
-            status,
-            "capture context",
-            "capture command",
-            captured,
-        )
-        .expect_err("capture failure must remain an I/O error");
+        let error = super::finish_captured_output(status, "capture context", "capture command", captured)
+            .expect_err("capture failure must remain an I/O error");
         assert_eq!(error.kind(), io::ErrorKind::Other);
         let message = error.to_string();
         assert!(message.contains("23"), "{message}");

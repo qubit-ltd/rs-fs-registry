@@ -400,10 +400,13 @@ fn test_graph_checks_registry_features() {
     let registry_id = "registry+https://github.com/rust-lang/crates.io-index#qubit-fs-registry@0.8.2";
     let example_id = format!(
         "path+file://{}#filesystem-documentation-check@0.1.0",
-        generated_manifest.path().canonicalize().expect("example directory exists").display()
+        generated_manifest
+            .path()
+            .canonicalize()
+            .expect("example directory exists")
+            .display()
     );
-    let dependency_id =
-        "registry+https://github.com/rust-lang/crates.io-index#example-dependency@1.0.0";
+    let dependency_id = "registry+https://github.com/rust-lang/crates.io-index#example-dependency@1.0.0";
     let base = |features: &[&str]| {
         serde_json::json!({
             "packages": [{"name":"qubit-fs-registry", "id":local_registry_id, "manifest_path":root.join("Cargo.toml").to_str().unwrap(), "source":null}],
@@ -441,10 +444,9 @@ fn test_graph_checks_registry_features() {
     let assert_rejected_source = |source: &str| {
         let mut rejected_graph = acceptable_graph.clone();
         rejected_graph["packages"][2]["source"] = serde_json::json!(source);
-        let rejection = std::panic::catch_unwind(|| {
-            check_graph(&rejected_graph, "qubit-fs-registry", root, graph_options)
-        })
-        .expect_err("an unexpected dependency source must be rejected");
+        let rejection =
+            std::panic::catch_unwind(|| check_graph(&rejected_graph, "qubit-fs-registry", root, graph_options))
+                .expect_err("an unexpected dependency source must be rejected");
         let diagnostic = rejection
             .downcast_ref::<String>()
             .map(String::as_str)
