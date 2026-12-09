@@ -117,8 +117,12 @@ impl DescendantCleanup {
             .env(READY_MARKER, &self.ready_marker);
     }
 
-    fn wait_until_ready(&self) -> io::Result<()> {
-        wait_for_ready_marker(&self.ready_marker)
+    fn wait_until_ready(&self, heartbeat: &std::path::Path) -> io::Result<()> {
+        wait_for_ready_marker(&self.ready_marker)?;
+        std::fs::read_to_string(heartbeat)?
+            .parse::<u64>()
+            .map(|_| ())
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
     }
 
     fn assert_lock_released(&self) {
@@ -142,6 +146,38 @@ impl DescendantCleanup {
             sleep(Duration::from_millis(10));
         }
     }
+}
+
+fn publish_heartbeat(path: &std::path::Path, sequence: u64) -> io::Result<()> {
+    use std::io::Write;
+
+    let directory = path.parent().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "heartbeat path has no parent directory",
+        )
+    })?;
+    let mut record = tempfile::NamedTempFile::new_in(directory).map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!(
+                "create heartbeat record in {}: {error}",
+                directory.display()
+            ),
+        )
+    })?;
+    write!(record, "{sequence}").map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!("write heartbeat record for {}: {error}", path.display()),
+        )
+    })?;
+    record.persist(path).map(|_| ()).map_err(|error| {
+        io::Error::new(
+            error.error.kind(),
+            format!("publish heartbeat {}: {}", path.display(), error.error),
+        )
+    })
 }
 
 #[cfg(target_os = "linux")]
@@ -191,6 +227,25 @@ fn assert_descendant_writes_match_capture(output: &std::process::Output, path: &
     eprintln!("descendant write ordering: captured={captured}, final heartbeat={final_heartbeat}");
 }
 
+#[test]
+fn test_process_runner_heartbeat_publication_error_identifies_path() {
+    let directory = tempfile::tempdir().expect("temp directory");
+    let heartbeat = directory.path().join("heartbeat-directory");
+    std::fs::create_dir(&heartbeat).expect("create conflicting heartbeat directory");
+
+    let error = publish_heartbeat(&heartbeat, 1).expect_err("publishing over a directory fails");
+    let message = error.to_string();
+    assert!(message.contains("publish heartbeat"), "{message}");
+    assert!(
+        message.contains(&heartbeat.display().to_string()),
+        "{message}"
+    );
+    assert!(
+        heartbeat.is_dir(),
+        "failed publication left destination unchanged"
+    );
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn test_process_runner_descendant_exit_token_stops_ready_child() {
@@ -201,8 +256,9 @@ fn test_process_runner_descendant_exit_token_stops_ready_child() {
     command.env(HEARTBEAT, &heartbeat);
     cleanup.configure(&mut command);
     let mut child = command.spawn().expect("spawn controlled descendant");
-    cleanup.wait_until_ready().expect("descendant ready handshake");
-    wait_for_heartbeat(&heartbeat);
+    cleanup
+        .wait_until_ready(&heartbeat)
+        .expect("descendant ready handshake includes heartbeat");
 
     drop(cleanup);
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -227,7 +283,7 @@ fn test_process_runner_missing_ready_handshake_fails_within_bound() {
     let started = Instant::now();
 
     let error = cleanup
-        .wait_until_ready()
+        .wait_until_ready(&directory.path().join("heartbeat"))
         .expect_err("missing ready marker is an error");
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
     assert!(started.elapsed() < Duration::from_secs(3), "handshake wait is bounded");
@@ -310,7 +366,7 @@ fn test_process_runner_helper() {
         "heartbeat" => {
             let path = std::env::var_os(HEARTBEAT).expect("heartbeat path");
             #[cfg(target_os = "linux")]
-            let alive: (std::path::PathBuf, std::fs::File, Instant) = {
+            let alive: (std::path::PathBuf, std::fs::File, Instant, std::path::PathBuf) = {
                 let exit_token = std::env::var_os(EXIT_TOKEN).expect("exit token path");
                 let alive_lock = std::env::var_os(ALIVE_LOCK).expect("alive lock path");
                 let ready_marker = std::env::var_os(READY_MARKER).expect("ready marker path");
@@ -327,8 +383,12 @@ fn test_process_runner_helper() {
                     0,
                     "lock descendant identity"
                 );
-                std::fs::write(ready_marker, b"ready").expect("publish descendant ready marker");
-                (exit_token.into(), lock, Instant::now() + Duration::from_secs(8))
+                (
+                    exit_token.into(),
+                    lock,
+                    Instant::now() + Duration::from_secs(8),
+                    ready_marker.into(),
+                )
             };
             let mut count = 0_u64;
             loop {
@@ -339,7 +399,11 @@ fn test_process_runner_helper() {
                 count += 1;
                 println!("descendant write {count}");
                 std::io::Write::flush(&mut std::io::stdout()).expect("flush descendant output");
-                std::fs::write(&path, count.to_string()).expect("write heartbeat");
+                publish_heartbeat(std::path::Path::new(&path), count).expect("publish heartbeat record");
+                #[cfg(target_os = "linux")]
+                if count == 1 {
+                    std::fs::write(&alive.3, b"ready").expect("publish descendant ready marker");
+                }
                 sleep(Duration::from_millis(20));
             }
         }
@@ -422,7 +486,9 @@ fn assert_process_runner_timeout_stops_grandchild() {
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
     #[cfg(target_os = "linux")]
     {
-        cleanup.wait_until_ready().expect("ready handshake before timeout");
+        cleanup
+            .wait_until_ready(&heartbeat)
+            .expect("ready handshake includes heartbeat before timeout");
         wait_for_heartbeat(&heartbeat);
         assert_heartbeat_stopped(&heartbeat);
         // Timeout cleanup should release the descendant lock before returning.
@@ -451,8 +517,8 @@ fn test_process_runner_cleans_grandchild_after_parent_exits() {
     #[cfg(target_os = "linux")]
     {
         cleanup
-            .wait_until_ready()
-            .expect("ready handshake before runner return");
+            .wait_until_ready(&heartbeat)
+            .expect("ready handshake includes heartbeat before runner return");
         cleanup.assert_lock_released();
     }
 }
