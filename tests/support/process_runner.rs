@@ -6,7 +6,6 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
-use std::fs::File;
 use std::io;
 use std::io::Read;
 use std::process::Child;
@@ -44,7 +43,9 @@ pub(crate) fn poll_observation<T>(
     }
     match result {
         Ok(Some(status)) => PollObservation::Exited(status),
-        Ok(None) => PollObservation::Running(poll_interval.min(deadline.saturating_duration_since(observed_at))),
+        Ok(None) => PollObservation::Running(
+            poll_interval.min(deadline.saturating_duration_since(observed_at)),
+        ),
         Err(error) => PollObservation::Failed(error),
     }
 }
@@ -55,7 +56,10 @@ enum ChildWait {
     Failed(io::Error),
 }
 
-fn wait_for_exit_until(deadline: Instant, mut try_wait: impl FnMut() -> io::Result<bool>) -> ChildWait {
+fn wait_for_exit_until(
+    deadline: Instant,
+    mut try_wait: impl FnMut() -> io::Result<bool>,
+) -> ChildWait {
     loop {
         match try_wait() {
             Ok(true) => return ChildWait::Reaped,
@@ -112,7 +116,11 @@ fn describe_child_wait(wait: ChildWait) -> String {
 }
 
 /// Runs a test-support command with a deadline and retains output on failure.
-pub fn run_with_timeout(command: &mut Command, timeout: Duration, context: &str) -> io::Result<Output> {
+pub fn run_with_timeout(
+    command: &mut Command,
+    timeout: Duration,
+    context: &str,
+) -> io::Result<Output> {
     let stdout = NamedTempFile::new()?;
     let stderr = NamedTempFile::new()?;
     let stdout_file = stdout.reopen()?;
@@ -129,51 +137,50 @@ pub fn run_with_timeout(command: &mut Command, timeout: Duration, context: &str)
     })?;
     let deadline = Instant::now() + timeout;
     let status = loop {
-        let observation = poll_observation(child.try_wait(), Instant::now(), deadline, POLL_INTERVAL);
+        let observation =
+            poll_observation(child.try_wait(), Instant::now(), deadline, POLL_INTERVAL);
         match observation {
             PollObservation::Exited(status) => break status,
             PollObservation::Running(wait) => sleep(wait),
             PollObservation::TimedOut => {
                 let cleanup = terminate_tree(&mut child, &mut process_tree);
-                let mut stdout_reader = stdout.reopen()?;
-                let mut stderr_reader = stderr.reopen()?;
-                let (out, err) = read_output(&mut stdout_reader, &mut stderr_reader)?;
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    format!(
-                        "{context}: timed out after {timeout:?} running {description}; cleanup: {cleanup}; stdout: {}; stderr: {}",
-                        String::from_utf8_lossy(&out),
-                        String::from_utf8_lossy(&err),
+                let captured = capture_output(stdout.reopen(), stderr.reopen());
+                return Err(with_capture_diagnostics(
+                    io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        format!(
+                            "{context}: timed out after {timeout:?} running {description}; cleanup: {cleanup}"
+                        ),
                     ),
+                    captured,
                 ));
             }
             PollObservation::Failed(error) => {
                 let cleanup = terminate_tree(&mut child, &mut process_tree);
-                let mut stdout_reader = stdout.reopen()?;
-                let mut stderr_reader = stderr.reopen()?;
-                let (out, err) = read_output(&mut stdout_reader, &mut stderr_reader)?;
-                return Err(io::Error::new(
-                    error.kind(),
-                    format!(
-                        "{context}: wait failed for {description}: {error}; cleanup: {cleanup}; stdout: {}; stderr: {}",
-                        String::from_utf8_lossy(&out),
-                        String::from_utf8_lossy(&err)
+                let captured = capture_output(stdout.reopen(), stderr.reopen());
+                return Err(with_capture_diagnostics(
+                    io::Error::new(
+                        error.kind(),
+                        format!(
+                            "{context}: wait failed for {description}: {error}; cleanup: {cleanup}"
+                        ),
                     ),
+                    captured,
                 ));
             }
         }
     };
     let cleanup = cleanup_descendants(&mut child, &mut process_tree);
-    let mut stdout_reader = stdout.reopen()?;
-    let mut stderr_reader = stderr.reopen()?;
-    let (out, err) = read_output(&mut stdout_reader, &mut stderr_reader)?;
+    let captured = capture_output(stdout.reopen(), stderr.reopen());
     if let Err(error) = cleanup {
-        return Err(io::Error::other(format!(
-            "{context}: process exited with {status}; descendant cleanup failed: {error}; stdout: {}; stderr: {}",
-            String::from_utf8_lossy(&out),
-            String::from_utf8_lossy(&err),
-        )));
+        return Err(with_capture_diagnostics(
+            io::Error::other(format!(
+                "{context}: process exited with {status}; descendant cleanup failed: {error}"
+            )),
+            captured,
+        ));
     }
+    let (out, err) = captured.into_output()?;
     Ok(Output {
         status,
         stdout: out,
@@ -181,12 +188,99 @@ pub fn run_with_timeout(command: &mut Command, timeout: Duration, context: &str)
     })
 }
 
-fn read_output(stdout: &mut File, stderr: &mut File) -> io::Result<(Vec<u8>, Vec<u8>)> {
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-    stdout.read_to_end(&mut out)?;
-    stderr.read_to_end(&mut err)?;
-    Ok((out, err))
+struct CapturedOutput {
+    stdout: io::Result<Vec<u8>>,
+    stderr: io::Result<Vec<u8>>,
+}
+
+impl CapturedOutput {
+    fn into_output(self) -> io::Result<(Vec<u8>, Vec<u8>)> {
+        Ok((self.stdout?, self.stderr?))
+    }
+
+    fn diagnostics(&self) -> String {
+        format!(
+            "; stdout: {}; stderr: {}",
+            describe_capture(&self.stdout),
+            describe_capture(&self.stderr),
+        )
+    }
+}
+
+fn describe_capture(result: &io::Result<Vec<u8>>) -> String {
+    match result {
+        Ok(bytes) => String::from_utf8_lossy(bytes).into_owned(),
+        Err(error) => format!("<capture failed: {error}>"),
+    }
+}
+
+fn with_capture_diagnostics(error: io::Error, captured: CapturedOutput) -> io::Error {
+    let kind = error.kind();
+    io::Error::new(
+        kind,
+        format!(
+            "{}{diagnostics}",
+            error,
+            diagnostics = captured.diagnostics()
+        ),
+    )
+}
+
+fn job_assignment_failure(
+    error: io::Error,
+    close_handle: impl FnOnce() -> io::Result<()>,
+    rollback: impl FnOnce() -> String,
+) -> io::Error {
+    let close = close_handle();
+    let rollback = rollback();
+    io::Error::new(
+        error.kind(),
+        format!(
+            "{error}; process handle close: {}; suspended child rollback: {rollback}",
+            close
+                .map(|()| "ok".to_owned())
+                .unwrap_or_else(|error| format!("failed: {error}")),
+        ),
+    )
+}
+
+fn capture_output<R1: Read, R2: Read>(
+    stdout: io::Result<R1>,
+    stderr: io::Result<R2>,
+) -> CapturedOutput {
+    fn capture<R: Read>(reader: io::Result<R>) -> io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        reader?.read_to_end(&mut bytes)?;
+        Ok(bytes)
+    }
+
+    // Capture each stream independently so one failure cannot hide the other.
+    CapturedOutput {
+        stdout: capture(stdout),
+        stderr: capture(stderr),
+    }
+}
+
+#[cfg(windows)]
+fn close_process_handle(
+    handle: std::os::windows::io::OwnedHandle,
+) -> Result<(), (std::os::windows::io::OwnedHandle, io::Error)> {
+    use std::os::windows::io::FromRawHandle;
+    use std::os::windows::io::IntoRawHandle;
+    use windows_sys::Win32::Foundation::CloseHandle;
+
+    let raw = handle.into_raw_handle();
+    // SAFETY: `raw` came from the sole OwnedHandle and is closed exactly once.
+    if unsafe { CloseHandle(raw.cast()) } != 0 {
+        Ok(())
+    } else {
+        let error = io::Error::last_os_error();
+        // SAFETY: retain ownership after a failed CloseHandle for drop retry.
+        Err((
+            unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(raw) },
+            error,
+        ))
+    }
 }
 
 #[cfg(unix)]
@@ -224,7 +318,6 @@ fn spawn_contained(command: &mut Command) -> io::Result<(Child, ProcessTreeGuard
     use std::os::windows::io::FromRawHandle;
     use std::os::windows::process::CommandExt;
 
-    use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::Foundation::HANDLE;
     use windows_sys::Win32::System::Diagnostics::ToolHelp::CreateToolhelp32Snapshot;
     use windows_sys::Win32::System::Diagnostics::ToolHelp::TH32CS_SNAPTHREAD;
@@ -282,7 +375,8 @@ fn spawn_contained(command: &mut Command) -> io::Result<(Child, ProcessTreeGuard
         ));
     }
     // SAFETY: `child.id()` names the newly spawned suspended process.
-    let process: HANDLE = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, child.id()) };
+    let process: HANDLE =
+        unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, child.id()) };
     if process.is_null() {
         let error = io::Error::last_os_error();
         let rollback = bounded_child_cleanup(&mut child, Instant::now(), FINAL_REAP_WAIT);
@@ -291,19 +385,29 @@ fn spawn_contained(command: &mut Command) -> io::Result<(Child, ProcessTreeGuard
             format!("{error}; suspended child rollback: {rollback}"),
         ));
     }
+    // SAFETY: OpenProcess returned the sole owned process handle, and the child
+    // remains suspended until assignment and handle cleanup have completed.
+    let process = unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(process.cast()) };
     // SAFETY: both handles are live and the child has not resumed yet.
-    let assigned = unsafe { AssignProcessToJobObject(job.as_raw_handle().cast(), process) };
-    // SAFETY: `process` is an owned handle returned by OpenProcess.
-    if unsafe { CloseHandle(process) } == 0 {
-        let error = io::Error::last_os_error();
-        let rollback = bounded_child_cleanup(&mut child, Instant::now(), FINAL_REAP_WAIT);
-        return Err(io::Error::new(
-            error.kind(),
-            format!("{error}; suspended child rollback: {rollback}"),
-        ));
-    }
+    let assigned = unsafe {
+        AssignProcessToJobObject(job.as_raw_handle().cast(), process.as_raw_handle().cast())
+    };
     if assigned == 0 {
         let error = io::Error::last_os_error();
+        return Err(job_assignment_failure(
+            error,
+            || match close_process_handle(process) {
+                Ok(()) => Ok(()),
+                Err((handle, error)) => {
+                    drop(handle);
+                    Err(error)
+                }
+            },
+            || bounded_child_cleanup(&mut child, Instant::now(), FINAL_REAP_WAIT),
+        ));
+    }
+    if let Err((handle, error)) = close_process_handle(process) {
+        drop(handle);
         let rollback = bounded_child_cleanup(&mut child, Instant::now(), FINAL_REAP_WAIT);
         return Err(io::Error::new(
             error.kind(),
@@ -438,6 +542,8 @@ fn cleanup_descendants(_: &mut Child, guard: &mut ProcessTreeGuard) -> io::Resul
 #[cfg(test)]
 mod cleanup_tests {
     use std::io;
+    use std::io::Cursor;
+    use std::io::Read;
     use std::time::Instant;
 
     use super::ChildWait;
@@ -465,6 +571,69 @@ mod cleanup_tests {
         );
         assert!(diagnostic.contains("kill failed: kill marker"));
         assert!(diagnostic.contains("status unconfirmed"));
+    }
+
+    struct FailingReader;
+
+    impl Read for FailingReader {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("stdout capture marker"))
+        }
+    }
+
+    #[test]
+    fn test_primary_failures_keep_their_kind_and_capture_other_stream() {
+        for (kind, expected) in [
+            (io::ErrorKind::TimedOut, "timeout marker"),
+            (io::ErrorKind::Other, "try_wait marker"),
+            (io::ErrorKind::Other, "cleanup marker"),
+        ] {
+            let captured =
+                super::capture_output(Ok(FailingReader), Ok(Cursor::new(b"stderr marker")));
+            let error = super::with_capture_diagnostics(io::Error::new(kind, expected), captured);
+            assert_eq!(error.kind(), kind);
+            let message = error.to_string();
+            assert!(message.contains(expected), "{message}");
+            assert!(message.contains("stdout capture marker"), "{message}");
+            assert!(message.contains("stderr marker"), "{message}");
+        }
+    }
+
+    #[test]
+    fn test_successful_path_keeps_capture_io_error_semantics() {
+        let captured = super::capture_output(Ok(FailingReader), Ok(Cursor::new(b"stderr marker")));
+        let error = captured
+            .into_output()
+            .expect_err("stdout read failure is an I/O error");
+        assert_eq!(error.kind(), io::ErrorKind::Other);
+        assert!(error.to_string().contains("stdout capture marker"));
+    }
+
+    #[test]
+    fn test_job_assignment_error_survives_close_failure_and_bounded_rollback() {
+        use std::cell::Cell;
+        use std::time::Duration;
+
+        let rollback_called = Cell::new(false);
+        let error = super::job_assignment_failure(
+            io::Error::new(io::ErrorKind::PermissionDenied, "assignment marker"),
+            || Err(io::Error::other("close marker")),
+            || {
+                rollback_called.set(true);
+                super::bounded_child_cleanup_with(
+                    Instant::now() + Duration::from_millis(20),
+                    Duration::from_millis(20),
+                    || Ok(true),
+                    || Ok(()),
+                )
+            },
+        );
+        assert!(rollback_called.get());
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        let message = error.to_string();
+        assert!(message.contains("assignment marker"), "{message}");
+        assert!(message.contains("close marker"), "{message}");
+        assert!(message.contains("child reap: reaped"), "{message}");
     }
 }
 
