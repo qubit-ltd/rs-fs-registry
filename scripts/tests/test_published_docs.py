@@ -323,11 +323,15 @@ path = "inert metadata, not a Cargo source"
                 raise checker.subprocess.TimeoutExpired("suspended child", timeout)
 
         process = UnreapableProcess()
-        result = checker._kill_and_reap_process(process, wait_seconds=5)
+        with patch.object(checker.time, "monotonic", side_effect=[
+                64.0,  # Deadline creation.
+                64.25,  # First wait.
+                69.5,  # Final wait.
+        ]):
+            result = checker._kill_and_reap_process(process, wait_seconds=5)
         self.assertIn("wait exceeded cleanup deadline", result)
         self.assertIn("final bounded wait failed", result)
-        self.assertEqual(len(process.wait_timeouts), 2)
-        self.assertLessEqual(sum(process.wait_timeouts), 6)
+        self.assertEqual(process.wait_timeouts, [4.75, 0.5])
 
     def test_windows_cleanup_runtime_errors_do_not_skip_timeout_log(self):
         class FakeProcess:
