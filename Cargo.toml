@@ -68,7 +68,7 @@ required-features = ["inventory"]
 [dependencies]
 qubit-fs = { version = "^0.4", path = "../rs-fs", default-features = false }
 qubit-redact = { version = "^0.11" }
-qubit-spi = "^0.14"
+qubit-spi = "^0.15"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)'] }
