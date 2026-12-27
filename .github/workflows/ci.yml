@@ -25,3 +25,13 @@ jobs:
       pages: write
       id-token: write
     uses: qubit-ltd/rs-infra-ci/.github/workflows/github-ci.yml@main
+    with:
+      verify-os: '["ubuntu-latest", "windows-latest"]'
+      verify-extra-script: |
+        if [[ "$RUNNER_OS" == "Windows" ]]; then
+          python -m pip install -r requirements.txt
+          python -B -m unittest discover -s scripts/tests -p test_published_docs.py -v \
+            -k test_windows_run_ -k test_windows_cleanup_ -k test_windows_job_ \
+            -k test_windows_thread_ -k test_suspended_process_rollback
+          cargo test --locked --test integration_tests process_runner_tests:: -- --nocapture
+        fi
