@@ -281,15 +281,6 @@ dependencies = [
 
 [[package]]
 name = "qubit-budget"
-version = "0.10.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63c4b01160b2f40c50d82ccb53efeb0b43c5be50ae81c0f8197c799ad3cc2c7f"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
-name = "qubit-budget"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7efa8e41a87d66d7f107ab2f1b3447e9143dd6ae71766a3d6f5d2e379b1b9cae"
@@ -312,10 +303,10 @@ version = "0.5.0"
 dependencies = [
  "fluent-uri",
  "qubit-atomic",
- "qubit-budget 0.11.0",
+ "qubit-budget",
  "qubit-io",
  "qubit-operation",
- "qubit-redact 0.12.2",
+ "qubit-redact",
 ]
 
 [[package]]
@@ -325,7 +316,7 @@ dependencies = [
  "futures",
  "libc",
  "qubit-fs",
- "qubit-redact 0.11.2",
+ "qubit-redact",
  "qubit-spi",
  "serde_json",
  "tempfile",
@@ -349,16 +340,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "79622764c4c7a620e42615b177ed4b4ce4548d3be97e20ccbcebec124e16c533"
 dependencies = [
  "qubit-atomic",
- "qubit-budget 0.11.0",
-]
-
-[[package]]
-name = "qubit-redact"
-version = "0.11.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ee3f546a5a6957a1b729c89148eb1927550691b8843685db6e906f97012fca53"
-dependencies = [
- "qubit-budget 0.10.5",
+ "qubit-budget",
 ]
 
 [[package]]
@@ -369,7 +351,7 @@ checksum = "8e752fdbe59fc53015a03a132de51002ee6981ac52cda10f1a08ea9213642743"
 dependencies = [
  "fluent-uri",
  "qubit-atomic",
- "qubit-budget 0.11.0",
+ "qubit-budget",
 ]
 
 [[package]]
