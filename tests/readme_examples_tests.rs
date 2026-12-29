@@ -122,7 +122,7 @@ fn test_async_example_installation_dependencies() {
 
     let source = std::fs::read_to_string(root.join("doc/async_resolution_example.md")).expect("appendix");
     for stale in [
-        "`qubit-fs ^0.4`",
+        "`qubit-fs ^0.5`",
         "`qubit-fs-registry 0.8.3`",
         "`async`",
         "test_shipped_markdown_rust_examples_run",
