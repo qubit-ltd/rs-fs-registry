@@ -13,6 +13,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 use crate::support::process_runner::PollObservation;
+#[cfg(target_os = "linux")]
 use crate::support::process_runner::bounded_child_cleanup;
 use crate::support::process_runner::poll_observation;
 use crate::support::process_runner::run_with_timeout;

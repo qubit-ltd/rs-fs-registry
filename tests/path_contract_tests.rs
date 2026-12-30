@@ -128,7 +128,6 @@ fn test_asynchronous_resolution_accepts_relative_and_literal_object_key_paths() 
 
 /// Exact byte limits are inclusive, and decoded path semantics must match the
 /// facade.
-
 #[test]
 fn test_sync_resolution_exact_limit_and_semantics_boundary() {
     let limits = FileSystemLimits::unknown().with_max_path_text_bytes(FileSystemLimit::Maximum(4));

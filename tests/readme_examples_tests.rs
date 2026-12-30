@@ -14,10 +14,10 @@ use crate::support::markdown_examples::CHECKED_DOCUMENTS;
 use crate::support::markdown_examples::DependencySource;
 use crate::support::markdown_examples::ExternalMetadataOptions;
 use crate::support::markdown_examples::GraphOptions;
+use crate::support::markdown_examples::candidate_documentation_manifest;
 use crate::support::markdown_examples::check_documents_for_source;
 use crate::support::markdown_examples::check_graph;
 use crate::support::markdown_examples::dependency;
-use crate::support::markdown_examples::documentation_manifest;
 use crate::support::markdown_examples::documentation_manifest_for_source;
 use crate::support::markdown_examples::executable_artifacts;
 use crate::support::markdown_examples::manifest;
@@ -212,16 +212,10 @@ fn test_migration_spi_versions_follow_manifest() {
 fn test_documentation_versions_follow_manifest() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let input = manifest(root);
-    let output = documentation_manifest(root, &input, false, false, false);
+    let output = candidate_documentation_manifest(root, &input, false, false, false);
     assert_eq!(
         output["dependencies"]["qubit-fs"]["version"],
         input["dependencies"]["qubit-fs"]["version"]
-    );
-    assert_eq!(
-        root.join(output["dependencies"]["qubit-fs"]["path"].as_str().unwrap())
-            .canonicalize()
-            .unwrap(),
-        root.join("../rs-fs").canonicalize().unwrap()
     );
     assert!(output["dependencies"].get("futures").is_none());
     assert_eq!(
@@ -231,7 +225,7 @@ fn test_documentation_versions_follow_manifest() {
             .len(),
         0
     );
-    let asynchronous = documentation_manifest(root, &input, true, false, false);
+    let asynchronous = candidate_documentation_manifest(root, &input, true, false, false);
     assert_eq!(
         asynchronous["dependencies"]["qubit-fs-registry"]["features"][0].as_str(),
         Some("async")
@@ -241,23 +235,35 @@ fn test_documentation_versions_follow_manifest() {
 
 #[test]
 fn test_documentation_manifest_uses_sibling_sources_and_manifest_features() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let input = manifest(root);
+    let input = manifest(Path::new(env!("CARGO_MANIFEST_DIR")));
+    let workspace = tempfile::tempdir().expect("source workspace directory");
+    let root = workspace.path().join("rs-fs-registry");
+    let filesystem = workspace.path().join("rs-fs");
+    // Manifest generation only canonicalizes the paths.
+    std::fs::create_dir(&root).expect("registry source directory");
+    std::fs::create_dir(&filesystem).expect("filesystem source directory");
     for (asynchronous, local, inventory, expected) in [
         (false, false, false, Vec::<&str>::new()),
         (true, false, false, vec!["async"]),
+        (false, true, false, vec!["inventory"]),
         (false, false, true, vec!["inventory"]),
         (true, false, true, vec!["async", "inventory"]),
     ] {
-        let output = documentation_manifest(root, &input, asynchronous, local, inventory);
-        for name in ["qubit-fs", "qubit-fs-registry"] {
+        let output = documentation_manifest_for_source(
+            &root,
+            &input,
+            asynchronous,
+            local,
+            inventory,
+            DependencySource::SiblingSource,
+            None,
+        );
+        for (name, expected_path) in [("qubit-fs", &filesystem), ("qubit-fs-registry", &root)] {
             assert_eq!(
                 root.join(output["dependencies"][name]["path"].as_str().unwrap())
                     .canonicalize()
                     .unwrap(),
-                root.join(if name == "qubit-fs" { "../rs-fs" } else { "." })
-                    .canonicalize()
-                    .unwrap(),
+                expected_path.canonicalize().unwrap(),
                 "{name} must resolve to the intended sibling source"
             );
         }
@@ -282,27 +288,15 @@ fn test_documentation_manifest_uses_sibling_sources_and_manifest_features() {
 
 #[test]
 fn test_candidate_and_published_manifests_do_not_probe_sibling_sources() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let input = manifest(root);
-    let candidate = documentation_manifest_for_source(
-        root,
-        &input,
-        false,
-        false,
-        false,
-        DependencySource::CandidateArchive,
-        None,
-    );
+    let input = manifest(Path::new(env!("CARGO_MANIFEST_DIR")));
+    let workspace = tempfile::tempdir().expect("isolated workspace directory");
+    let root = workspace.path().join("rs-fs-registry");
+    std::fs::create_dir(&root).expect("candidate source directory");
+    let candidate = candidate_documentation_manifest(&root, &input, false, false, false);
     assert!(candidate["dependencies"]["qubit-fs"].get("path").is_none());
     assert!(candidate["dependencies"]["qubit-fs-registry"].get("path").is_some());
-    let sibling_local = documentation_manifest(root, &input, false, true, false);
-    assert!(
-        sibling_local.get("patch").is_none(),
-        "sibling source graph needs no archive patch"
-    );
-
     let published = documentation_manifest_for_source(
-        root,
+        &root,
         &input,
         false,
         true,
@@ -337,7 +331,7 @@ fn test_example_requirements_are_grouped_explicitly() {
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let input = manifest(root);
-    let default = documentation_manifest(root, &input, false, false, false);
+    let default = candidate_documentation_manifest(root, &input, false, false, false);
     assert_eq!(
         default["dependencies"]["qubit-fs-registry"]["features"]
             .as_array()
@@ -345,18 +339,18 @@ fn test_example_requirements_are_grouped_explicitly() {
             .len(),
         0
     );
-    let asynchronous = documentation_manifest(root, &input, true, false, false);
+    let asynchronous = candidate_documentation_manifest(root, &input, true, false, false);
     assert_eq!(
         asynchronous["dependencies"]["qubit-fs-registry"]["features"][0].as_str(),
         Some("async")
     );
     assert!(asynchronous["dependencies"].get("futures").is_some());
-    let local = documentation_manifest(root, &input, false, true, false);
+    let local = candidate_documentation_manifest(root, &input, false, true, false);
     assert_eq!(
         local["dependencies"]["qubit-fs-registry"]["features"][0].as_str(),
         Some("inventory")
     );
-    let inventory = documentation_manifest(root, &input, false, false, true);
+    let inventory = candidate_documentation_manifest(root, &input, false, false, true);
     assert_eq!(
         inventory["dependencies"]["qubit-fs-registry"]["features"][0].as_str(),
         Some("inventory")
@@ -557,7 +551,7 @@ fn test_missing_documentation_metadata_is_rejected() {
         .as_table_mut()
         .expect("package metadata table")
         .remove("metadata");
-    documentation_manifest(root, &input, false, false, false);
+    candidate_documentation_manifest(root, &input, false, false, false);
 }
 
 /// Invalid documents must fail rather than silently skip malformed examples.

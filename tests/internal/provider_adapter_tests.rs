@@ -117,7 +117,6 @@ impl AsyncServiceProvider<FileSystemSpec> for MismatchedAsyncProvider {
 
 /// Filesystem identity validation retains its failure classification across SPI
 /// fallback policies.
-
 #[test]
 fn test_identity_failure_respects_fallback_policy() {
     for policy in [FallbackPolicy::OnAbsence, FallbackPolicy::OnAnyError] {

@@ -142,16 +142,21 @@ pub fn manifest(root: &Path) -> Value {
     from_str(&source).expect("parse package manifest")
 }
 
-/// Builds a minimal example manifest with sibling source dependencies for the
-/// filesystem and registry packages.
-pub fn documentation_manifest(root: &Path, input: &Value, asynchronous: bool, local: bool, inventory: bool) -> Value {
+/// Builds a consumer manifest for the candidate with crates.io dependencies.
+pub fn candidate_documentation_manifest(
+    root: &Path,
+    input: &Value,
+    asynchronous: bool,
+    local: bool,
+    inventory: bool,
+) -> Value {
     documentation_manifest_for_source(
         root,
         input,
         asynchronous,
         local,
         inventory,
-        DependencySource::SiblingSource,
+        DependencySource::CandidateArchive,
         None,
     )
 }
