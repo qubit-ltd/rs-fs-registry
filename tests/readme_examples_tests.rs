@@ -636,7 +636,7 @@ fn test_shipped_markdown_rust_examples_run() {
     let source = std::env::var("REGISTRY_DOCS_SOURCE")
         .ok()
         .map(|value| DependencySource::parse(&value).unwrap_or_else(|error| panic!("{error}")))
-        .unwrap_or(DependencySource::SiblingSource);
+        .unwrap_or(DependencySource::CandidateArchive);
     let version = std::env::var("REGISTRY_PUBLISHED_VERSION").ok();
     check_documents_for_source(root, source, version.as_deref());
 }
