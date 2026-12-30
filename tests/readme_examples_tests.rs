@@ -72,13 +72,11 @@ fn async_appendix_requirements(input: &toml::Value) -> Vec<String> {
         .as_str()
         .expect("futures documentation version must be a string")
         .to_owned();
+    let registry_version = release_line(input["package"]["version"].as_str().expect("package version"));
     vec![
         format!("`qubit-fs {}`", version("qubit-fs")),
         format!("`qubit-spi {}`", version("qubit-spi")),
-        format!(
-            "`qubit-fs-registry {}`",
-            input["package"]["version"].as_str().expect("package version")
-        ),
+        format!("`qubit-fs-registry {registry_version}`"),
         "`async`".to_owned(),
         format!("`futures {futures_version}`"),
     ]
@@ -121,17 +119,15 @@ fn test_async_example_installation_dependencies() {
     }
 
     let source = std::fs::read_to_string(root.join("doc/async_resolution_example.md")).expect("appendix");
-    for stale in [
-        "`qubit-fs ^0.4`",
-        "`qubit-fs-registry 0.8.3`",
-        "`async`",
-        "test_shipped_markdown_rust_examples_run",
-        "source-workspace-only",
-    ] {
-        let changed = source.replace(stale, "removed contract");
+    for required in expected
+        .iter()
+        .map(String::as_str)
+        .chain(["test_shipped_markdown_rust_examples_run", "source-workspace-only"])
+    {
+        let changed = source.replace(required, "removed contract");
         assert!(
             validate_async_appendix_contract(&changed, &expected, "synthetic.md").is_err(),
-            "appendix must reject a missing version, feature, source note, or command: {stale}"
+            "appendix must reject a missing version, feature, source note, or command: {required}"
         );
     }
 }

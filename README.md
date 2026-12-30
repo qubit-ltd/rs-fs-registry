@@ -15,21 +15,15 @@ Business code can operate on that result without knowing the provider factory.
 ## Installation
 
 ```bash
-cargo add qubit-fs@0.4 qubit-fs-registry@0.8
+cargo add qubit-fs@0.4 qubit-fs-registry@0.9
 cargo add qubit-fs-local@0.12 --features registry
 ```
 
-These commands describe the current 0.8.3 source candidate. Since `qubit-fs ^0.4`
+These commands describe the current 0.9 source candidate. Since `qubit-fs ^0.4`
 is not yet published, they cannot currently resolve from crates.io; the local
 provider examples in this checkout require the sibling source workspace.
-The currently published compatible line is registry 0.8.2 with `qubit-fs` 0.3.3
-and `qubit-fs-local` 0.11.2. Install that historical combination with exact
-version constraints while preserving the provider's `registry` feature:
-
-```bash
-cargo add qubit-fs@=0.3.3 qubit-fs-registry@=0.8.2
-cargo add qubit-fs-local@=0.11.2 --features registry
-```
+The currently published compatible line is registry 0.8 with `qubit-fs` 0.3.3
+and `qubit-fs-local` 0.11.2.
 
 The candidate source uses sibling versions `qubit-fs` 0.4.0,
 `qubit-fs-local` 0.12, `qubit-local-files` 0.6.0, and `qubit-operation`
@@ -38,7 +32,7 @@ The candidate source uses sibling versions `qubit-fs` 0.4.0,
 not establish candidate compatibility.
 
 The default feature set is synchronous. For asynchronous providers, enable
-`qubit-fs-registry/async`. SPI selection types require a direct `qubit-spi@0.14`
+`qubit-fs-registry/async`. SPI selection types require a direct `qubit-spi@0.15`
 dependency; this crate does not re-export them.
 
 ## Quick Start
@@ -192,8 +186,8 @@ runner and the publication checker because they require the sibling local-provid
 workspace. Review those examples manually against that workspace; automated
 example checks cover the non-`local` groups.
 
-The published `0.8.2` line has a working documented combination with
-`qubit-fs` 0.3.3 and `qubit-fs-local` 0.11.2. The current 0.8.3 source candidate
+The published `0.8` line has a working documented combination with
+`qubit-fs` 0.3.3 and `qubit-fs-local` 0.11.2. The current 0.9 source candidate
 instead requires `qubit-fs ^0.4`, for which no matching crates.io release is
 available, so candidate mode currently fails during dependency resolution.
 `qubit-fs-local` 0.12 also needs to be checked against the candidate dependency

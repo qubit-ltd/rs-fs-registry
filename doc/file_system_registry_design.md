@@ -1,6 +1,6 @@
 # Qubit FS Registry Design
 
-Status: implemented contract in the 0.8.3 source candidate (`qubit-fs ^0.4`, `qubit-spi ^0.14`). The currently published working line is registry 0.8.2 with `qubit-fs` 0.3.3; the candidate `qubit-fs ^0.4` prerequisite is not yet published.
+Status: implemented contract in the 0.9 source candidate (`qubit-fs ^0.4`, `qubit-spi ^0.15`). The currently published working line is registry 0.8 with `qubit-fs` 0.3.3; the candidate `qubit-fs ^0.4` prerequisite is not yet published.
 
 [中文](file_system_registry_design.zh_CN.md) · [User guide](user_guide.md)
 
@@ -338,7 +338,7 @@ instead downloads the latest published registry archive and checks that archive'
 own Rustdoc and Markdown. It does not validate the candidate documentation.
 The current candidate requires `qubit-fs ^0.4`, which has no matching crates.io
 release, so candidate mode currently fails dependency resolution. The published
-0.8.2 archive is a separate working line using `qubit-fs` 0.3.3. Missing releases
+0.8 archive is a separate working line using `qubit-fs` 0.3.3. Missing releases
 and non-crates.io sources fail without fallback; publish only after candidate mode
 passes on the intended release ref.
 

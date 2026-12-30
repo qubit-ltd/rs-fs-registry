@@ -4,7 +4,7 @@
 
 ## 手册目标与读者
 
-本手册面向需要将 `qubit-fs` 绑定到运行时注册文件系统 provider 的应用和 provider 作者，说明当前 0.8.3 源码候选的同步与异步 resolution。候选源码组合为 `qubit-fs` 0.4.0、`qubit-fs-local` 0.12、`qubit-local-files` 0.6.0 和 `qubit-operation` 0.3.1。候选要求 `qubit-fs ^0.4`，但该版本尚未发布。目前已发布且可用的组合是 registry 0.8.2、`qubit-fs` 0.3.3 和 local provider 0.11.2。
+本手册面向需要将 `qubit-fs` 绑定到运行时注册文件系统 provider 的应用和 provider 作者，说明当前 0.9 源码候选的同步与异步 resolution。候选源码组合为 `qubit-fs` 0.4.0、`qubit-fs-local` 0.12、`qubit-local-files` 0.6.0 和 `qubit-operation` 0.3.1。候选要求 `qubit-fs ^0.4`，但该版本尚未发布。目前已发布且可用的组合是 registry 0.8、`qubit-fs` 0.3.3 和 local provider 0.11.2。
 
 ## 概念模型
 
@@ -38,23 +38,17 @@ resolution = filesystem + decoded path + canonical URI
 ## 安装与最小配置
 
 ```bash
-cargo add qubit-fs@0.4 qubit-fs-registry@0.8
+cargo add qubit-fs@0.4 qubit-fs-registry@0.9
 cargo add qubit-fs-local@0.12 --features registry
 ```
 
-这些命令描述 0.8.3 源码候选；由于 `qubit-fs ^0.4` 尚未发布，目前无法从 crates.io 解析。
+这些命令描述 0.9 源码候选；由于 `qubit-fs ^0.4` 尚未发布，目前无法从 crates.io 解析。
 下文示例需要 sibling 源码工作区。在当前仓库检查示例时，请运行
 `cargo test --locked --all-features --test integration_tests readme_examples_tests::test_shipped_markdown_rust_examples_run -- --nocapture`。
 Markdown runner 会读取六份随包文档：中英文 README、用户手册和异步解析附录，并自动检查非 `local`
 分组中的可执行 Rust 示例。标记为 `local` 的示例依赖 sibling local-provider 工作区，因此源码 runner
 和发布检查器都会跳过；请针对该工作区手工核对。`rust,no_run` 示例只编译、不执行。
-目前已发布且可工作的组合是 registry 0.8.2、`qubit-fs` 0.3.3 和 local provider 0.11.2。
-若要安装该旧版本线，请改用：
-
-```bash
-cargo add qubit-fs@=0.3.3 qubit-fs-registry@=0.8.2
-cargo add qubit-fs-local@=0.11.2 --features registry
-```
+目前已发布且可工作的组合是 registry 0.8、`qubit-fs` 0.3.3 和 local provider 0.11.2。
 
 不使用本地 provider 或链接期发现的同步示例只需默认 feature：
 
@@ -71,7 +65,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 ```
-需要显式选择提供者或使用底层注册目录类型时，执行 `cargo add qubit-spi@0.14` 添加直接依赖；
+需要显式选择提供者或使用底层注册目录类型时，执行 `cargo add qubit-spi@0.15` 添加直接依赖；
 本 crate 不重新导出这些属于 SPI 的类型。
 
 ### 可选的链接期 provider 发现
@@ -262,7 +256,7 @@ URI 保存解析时捕获的脱敏策略快照；registry 检查还会始终应�
 ### 提供者接入实战
 
 文件系统示例应在空工作目录中运行；程序会自行创建报表文件和子目录。
-使用选择规则时，执行 `cargo add qubit-spi@0.14` 添加直接依赖。
+使用选择规则时，执行 `cargo add qubit-spi@0.15` 添加直接依赖。
 
 ### 相同 URI，不同根目录
 
@@ -496,7 +490,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ### 异步解析的所有权
 
 ```bash
-cargo add qubit-fs-registry@0.8 --features async
+cargo add qubit-fs-registry@0.9 --features async
 cargo add futures@0.3
 ```
 
@@ -586,8 +580,8 @@ python3 scripts/check_published_docs.py . --mode published
 
 published 模式从 crates.io 下载最新 registry 归档，检查归档自带的 Rustdoc 和 Markdown，
 不会验证当前候选的 Markdown。两种模式都只从 crates.io 解析依赖，不会回退到本地路径。
-目前已发布的 0.8.2 可与 `qubit-fs` 0.3.3、`qubit-fs-local` 0.11.2 配合。当前工作区
-0.8.3 候选要求 `qubit-fs ^0.4`，但 crates.io 尚无匹配发布版本，因此 candidate 模式会在
+目前已发布的 0.8 可与 `qubit-fs` 0.3.3、`qubit-fs-local` 0.11.2 配合。当前工作区
+0.9 候选要求 `qubit-fs ^0.4`，但 crates.io 尚无匹配发布版本，因此 candidate 模式会在
 依赖解析阶段失败。待兼容的 `qubit-fs` 版本发布后，还要核验候选依赖图与
 `qubit-fs-local` 0.12 的兼容性；旧版已发布组合不能证明这一点。先解决缺少的发布前提，
 再继续候选验收。两种模式失败时都应保留诊断；published 模式通过不能替代候选验证。
