@@ -1,14 +1,13 @@
 [package]
 name = "qubit-fs-registry"
 autotests = false
-version = "0.8.3"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.100.1"
 authors = ["Haixing Hu <starfish.hu@gmail.com>"]
 license = "Apache-2.0"
 repository = "https://github.com/qubit-ltd/rs-fs-registry"
 description = "Provider registry and SPI integration for qubit-fs"
-homepage = "https://github.com/qubit-ltd/rs-fs-registry"
 documentation = "https://docs.rs/qubit-fs-registry"
 readme = "README.md"
 
@@ -66,8 +65,8 @@ path = "tests/file_system_inventory_ambiguity_tests.rs"
 required-features = ["inventory"]
 
 [dependencies]
-qubit-fs = { version = "^0.4", path = "../rs-fs", default-features = false }
-qubit-redact = { version = "^0.11" }
+qubit-fs = { version = "^0.5", default-features = false }
+qubit-redact = { version = "^0.12" }
 qubit-spi = "^0.15"
 
 [lints.rust]
