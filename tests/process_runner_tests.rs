@@ -134,7 +134,8 @@ impl DescendantCleanup {
             .expect("open descendant alive lock");
         let deadline = Instant::now() + Duration::from_secs(2);
         loop {
-            // SAFETY: flock only changes the lock associated with this open file handle.
+            // SAFETY: flock only changes the lock associated with this open
+            // file handle.
             if unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&file), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
                 // SAFETY: release the lock acquired above on this same handle.
                 let _ = unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&file), libc::LOCK_UN) };
@@ -373,7 +374,8 @@ fn test_process_runner_helper() {
                     .write(true)
                     .open(alive_lock)
                     .expect("open descendant alive lock");
-                // SAFETY: this child owns the opened descriptor and holds the lock until exit.
+                // SAFETY: this child owns the opened descriptor and holds the
+                // lock until exit.
                 assert_eq!(
                     unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) },
                     0,

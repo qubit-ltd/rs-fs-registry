@@ -355,7 +355,8 @@ fn spawn_contained(command: &mut Command) -> io::Result<(Child, ProcessTreeGuard
     // SAFETY: this C-compatible structure accepts zero for all unused fields.
     let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    // SAFETY: `limits` has the documented layout and remains alive for the call.
+    // SAFETY: `limits` has the documented layout and remains alive for the
+    // call.
     let configured = unsafe {
         SetInformationJobObject(
             job.as_raw_handle().cast(),
@@ -698,13 +699,14 @@ impl ProcessTreeGuard {
             return Ok(());
         };
         let raw = handle.into_raw_handle();
-        // SAFETY: `raw` came from the owned job handle and is closed exactly once.
+        // SAFETY: `raw` came from the owned job handle and is closed exactly
+        // once.
         if unsafe { CloseHandle(raw.cast()) } != 0 {
             Ok(())
         } else {
             let error = io::Error::last_os_error();
-            // SAFETY: CloseHandle reported failure, so ownership is restored for
-            // a best-effort retry when this guard is dropped.
+            // SAFETY: CloseHandle reported failure, so ownership is restored
+            // for a best-effort retry when this guard is dropped.
             self.0 = Some(unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(raw) });
             Err(error)
         }
