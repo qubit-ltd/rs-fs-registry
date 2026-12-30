@@ -14,17 +14,17 @@
 ## 安装
 
 ```bash
-cargo add qubit-fs@0.4 qubit-fs-registry@0.9
+cargo add qubit-fs@0.5 qubit-fs-registry@0.9
 cargo add qubit-fs-local@0.12 --features registry
 ```
 
-这些命令描述当前 0.9 源码候选。由于 `qubit-fs ^0.4` 尚未发布，暂时无法从
-crates.io 解析；本工作区中的 local provider 示例需要 sibling 源码工作区。目前已发布且可用的
+这些命令描述当前 0.9 源码候选，要求 `qubit-fs ^0.5` 和 `qubit-spi ^0.15`；
+本工作区中的 local provider 示例需要 sibling 源码工作区。目前已发布且可用的
 组合是 registry 0.8、`qubit-fs` 0.3.3 和 `qubit-fs-local` 0.11.2。
 
-候选源码组合使用 sibling 版本：`qubit-fs` 0.4.0、`qubit-fs-local` 0.12、
-`qubit-local-files` 0.6.0 和 `qubit-operation` 0.3.1。待 `qubit-fs ^0.4` 发布后，
-还需针对该依赖图核验 local provider 兼容性；旧版已发布组合不能证明候选兼容。
+候选依赖组合使用：`qubit-fs` 0.5.0、`qubit-fs-local` 0.12、
+`qubit-local-files` 0.6.0 和 `qubit-operation` 0.4.2。`qubit-fs` 0.5.0 已发布，
+仍需针对该依赖图核验 local provider 兼容性；旧版已发布组合不能证明候选兼容。
 
 默认仅启用同步接口。接入异步提供者时，需要开启 `qubit-fs-registry/async`。
 使用 SPI 选择类型时，直接添加 `qubit-spi@0.15`；本 crate 不重新导出这些类型。
@@ -161,12 +161,11 @@ Markdown runner 检查六份随包文档：中英文 README、用户手册和异
 和发布检查器都会跳过这些示例。请针对该工作区手工核对；自动检查覆盖其余非 `local` 分组。
 
 已发布的 0.8 可与 `qubit-fs` 0.3.3 和 `qubit-fs-local` 0.11.2 配合使用。当前
-0.9 源码候选改为要求 `qubit-fs ^0.4`，但 crates.io 尚无匹配版本，因此 candidate
-模式目前会在依赖解析阶段失败。兼容的 `qubit-fs` 0.4 发布且候选依赖图就绪后，还须核验
-`qubit-fs-local` 0.12 与该候选依赖图的兼容性；不能从旧版已发布组合推定兼容。发布前必须
-解决并验证这一缺失前置条件。
+0.9 源码候选要求 `qubit-fs ^0.5` 和 `qubit-spi ^0.15`。虽然 `qubit-fs` 0.5.0
+已发布，仍须核验 `qubit-fs-local` 0.12 与候选依赖图的兼容性；不能从旧版已发布组合推定兼容。
+发布前必须完成并验证这一依赖兼容性检查。
 
-只有在兼容的 `qubit-fs ^0.4` 和候选 provider 依赖关系均已核验后，才对准备发布的源码运行
+只有在候选 provider 依赖关系均已核验后，才对准备发布的源码运行
 candidate 检查。要检查最新已发布 registry 消费情况，使用
 `python3 scripts/check_published_docs.py . --mode published`。该模式验证已发布归档及归档
 自带的示例，不替代发布候选检查。完整流程见

@@ -1,7 +1,7 @@
 # Registry 合约迁移说明
 
 本文面向采用当前 filesystem facade/SPI 合约的应用和 provider 作者：
-0.9 源码候选中的 filesystem facade/SPI 合约，依赖 `qubit-fs` 0.4、
+0.9 源码候选中的 filesystem facade/SPI 合约，依赖 `qubit-fs` 0.5、
 `qubit-fs-local` 0.12 与 `qubit-spi` 0.15。兼容的历史已发布组合为 registry 0.8、
 `qubit-fs` 0.3.3 与 `qubit-fs-local` 0.11.2。
 本文说明这些已实现合约的可观察行为，补充[中文用户手册](user_guide.zh_CN.md)，
@@ -129,7 +129,7 @@ scheme component 参与 selection；authority、userinfo、query 和原始 URI �
 
 ## 8. 当前版本与验证
 
-本文描述 registry 0.9 的当前源码候选：它要求 `qubit-fs ^0.4`、
+本文描述 registry 0.9 的当前源码候选：它要求 `qubit-fs ^0.5`、
 `qubit-fs-local` 0.12、`qubit-local-files` 0.6.0 和 `qubit-spi` 0.15。当前已发布且
 可工作的组合是 registry 0.8、`qubit-fs` 0.3.3 与 `qubit-fs-local` 0.11.2。
 在标准 URI 策略下，只有检查完整且不存在其他敏感成分时，用户名才可与外部引用共存；显式策略可以
@@ -143,15 +143,16 @@ provider 需要先移除自身 URI 格式中特有的敏感字段。
 先用 `python3 -m pip install -r requirements.txt` 安装 Python 依赖（Python 3.12+）。
 `python3 scripts/check_published_docs.py .` 默认检查当前候选归档和它的 Markdown；
 `python3 scripts/check_published_docs.py . --mode published` 则检查 crates.io 最新已发布归档及其自带 Markdown。
-当前候选因 crates.io 尚无 `qubit-fs ^0.4` 而无法通过依赖解析。两个 runner 都检查六份文档：中英文 README、
+当前候选的 `qubit-fs` 0.5.0 已发布；candidate runner 会通过 crates.io 解析归档依赖。
+两个 runner 都检查六份文档：中英文 README、
 用户指南和异步解析附录。非 `local` 分组中的可执行示例会自动检查，`rust,no_run` 示例只编译、不执行。
 标记为 `local` 的示例需要 sibling local-provider 工作区，因此两个 runner 都会跳过，须针对该工作区手工核对。
-该版本发布后，还须核验候选依赖图与
-local provider 0.12 的兼容性；旧的已发布组合不能证明兼容。候选检查通过后再考虑发布。
+还须核验候选依赖图与 local provider 0.12 的兼容性；旧的已发布组合不能证明兼容。
+候选检查通过后再考虑发布。
 
 历史首发背景：registry 0.8 尚未发布时，local provider 0.11 已依赖
 `qubit-fs-registry ^0.8`，而 registry 0.8 的严格检查又要求 local provider 0.11 已发布，
-因此当时形成首发闭环。这是历史发布条件；当前候选的阻塞是缺少 `qubit-fs ^0.4` 发布版，
-且仍须核验候选 provider 依赖兼容性。该历史背景不改变当前发布要求。
+因此当时形成首发闭环。这是历史发布条件；当前候选仍须核验 provider 依赖兼容性。
+该历史背景不改变当前发布要求。
 
 [English](registry_contract_migration.md) · [中文设计](file_system_registry_design.zh_CN.md)
