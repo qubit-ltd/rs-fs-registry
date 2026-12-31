@@ -535,6 +535,32 @@ fn cleanup_descendants(_: &mut Child, guard: &mut ProcessTreeGuard) -> io::Resul
     guard.close()
 }
 
+#[cfg(windows)]
+impl ProcessTreeGuard {
+    fn close(&mut self) -> io::Result<()> {
+        use std::os::windows::io::FromRawHandle;
+        use std::os::windows::io::IntoRawHandle;
+
+        use windows_sys::Win32::Foundation::CloseHandle;
+
+        let Some(handle) = self.0.take() else {
+            return Ok(());
+        };
+        let raw = handle.into_raw_handle();
+        // SAFETY: `raw` came from the owned job handle and is closed exactly
+        // once.
+        if unsafe { CloseHandle(raw.cast()) } != 0 {
+            Ok(())
+        } else {
+            let error = io::Error::last_os_error();
+            // SAFETY: CloseHandle reported failure, so ownership is restored
+            // for a best-effort retry when this guard is dropped.
+            self.0 = Some(unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(raw) });
+            Err(error)
+        }
+    }
+}
+
 #[cfg(test)]
 mod cleanup_tests {
     use std::io;
@@ -684,31 +710,5 @@ mod cleanup_tests {
         assert!(message.contains("assignment marker"), "{message}");
         assert!(message.contains("close marker"), "{message}");
         assert!(message.contains("child reap: reaped"), "{message}");
-    }
-}
-
-#[cfg(windows)]
-impl ProcessTreeGuard {
-    fn close(&mut self) -> io::Result<()> {
-        use std::os::windows::io::FromRawHandle;
-        use std::os::windows::io::IntoRawHandle;
-
-        use windows_sys::Win32::Foundation::CloseHandle;
-
-        let Some(handle) = self.0.take() else {
-            return Ok(());
-        };
-        let raw = handle.into_raw_handle();
-        // SAFETY: `raw` came from the owned job handle and is closed exactly
-        // once.
-        if unsafe { CloseHandle(raw.cast()) } != 0 {
-            Ok(())
-        } else {
-            let error = io::Error::last_os_error();
-            // SAFETY: CloseHandle reported failure, so ownership is restored
-            // for a best-effort retry when this guard is dropped.
-            self.0 = Some(unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(raw) });
-            Err(error)
-        }
     }
 }
