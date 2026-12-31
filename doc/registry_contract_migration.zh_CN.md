@@ -1,8 +1,8 @@
 # Registry 合约迁移说明
 
 本文面向采用当前 filesystem facade/SPI 合约的应用和 provider 作者：
-0.9 源码候选中的 filesystem facade/SPI 合约，依赖 `qubit-fs` 0.5、
-`qubit-fs-local` 0.12 与 `qubit-spi` 0.15。兼容的历史已发布组合为 registry 0.8、
+0.10 源码候选中的 filesystem facade/SPI 合约，依赖 `qubit-fs` 0.6 与
+`qubit-spi` 0.16。兼容的历史已发布组合为 registry 0.8、
 `qubit-fs` 0.3.3 与 `qubit-fs-local` 0.11.2。
 本文说明这些已实现合约的可观察行为，补充[中文用户手册](user_guide.zh_CN.md)，
 重点说明错误、快照、fallback、canonical URI 与 scheme selection 的兼容边界；
@@ -129,8 +129,8 @@ scheme component 参与 selection；authority、userinfo、query 和原始 URI �
 
 ## 8. 当前版本与验证
 
-本文描述 registry 0.9 的当前源码候选：它要求 `qubit-fs ^0.5`、
-`qubit-fs-local` 0.12、`qubit-local-files` 0.6.0 和 `qubit-spi` 0.15。当前已发布且
+本文描述 registry 0.10 的当前源码候选，要求 `qubit-fs ^0.6` 和
+`qubit-spi` 0.16。已发布且
 可工作的组合是 registry 0.8、`qubit-fs` 0.3.3 与 `qubit-fs-local` 0.11.2。
 在标准 URI 策略下，只有检查完整且不存在其他敏感成分时，用户名才可与外部引用共存；显式策略可以
 将其分类为敏感。异步方法在返回 future 前完成预检并取得快照；预检错误由 future 返回且不会调用 provider。
@@ -143,11 +143,11 @@ provider 需要先移除自身 URI 格式中特有的敏感字段。
 先用 `python3 -m pip install -r requirements.txt` 安装 Python 依赖（Python 3.12+）。
 `python3 scripts/check_published_docs.py .` 默认检查当前候选归档和它的 Markdown；
 `python3 scripts/check_published_docs.py . --mode published` 则检查 crates.io 最新已发布归档及其自带 Markdown。
-当前候选的 `qubit-fs` 0.5.0 已发布；candidate runner 会通过 crates.io 解析归档依赖。
+当前候选的 `qubit-fs` 0.6.0 已发布；candidate runner 会通过 crates.io 解析归档依赖。
 两个 runner 都检查六份文档：中英文 README、
 用户指南和异步解析附录。非 `local` 分组中的可执行示例会自动检查，`rust,no_run` 示例只编译、不执行。
 标记为 `local` 的示例需要 sibling local-provider 工作区，因此两个 runner 都会跳过，须针对该工作区手工核对。
-还须核验候选依赖图与 local provider 0.12 的兼容性；旧的已发布组合不能证明兼容。
+运行 local 示例需要与候选依赖图兼容的 `qubit-fs-local` 源码。
 候选检查通过后再考虑发布。
 
 历史首发背景：registry 0.8 尚未发布时，local provider 0.11 已依赖

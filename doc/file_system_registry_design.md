@@ -1,6 +1,6 @@
 # Qubit FS Registry Design
 
-Status: implemented contract in the 0.9 source candidate (`qubit-fs ^0.5`, `qubit-spi ^0.15`). The currently published working line is registry 0.8 with `qubit-fs` 0.3.3; the candidate resolves `qubit-fs` 0.5 from crates.io.
+Status: implemented contract in the 0.10 source candidate (`qubit-fs ^0.6`, `qubit-spi ^0.16`). The currently published working line is registry 0.8 with `qubit-fs` 0.3.3; the candidate resolves `qubit-fs` 0.6 from crates.io.
 
 [中文](file_system_registry_design.zh_CN.md) · [User guide](user_guide.md)
 
@@ -336,8 +336,8 @@ With Python 3.12+ and the pinned Rust toolchain, `python3 scripts/check_publishe
 and Markdown examples using crates.io dependencies. The `--mode published` option
 instead downloads the latest published registry archive and checks that archive's
 own Rustdoc and Markdown. It does not validate the candidate documentation.
-The current candidate requires `qubit-fs ^0.5` and `qubit-spi ^0.15`; `qubit-fs`
-0.5.0 is published. The published 0.8 archive is a separate working line using
+The current candidate requires `qubit-fs ^0.6` and `qubit-spi ^0.16`; `qubit-fs`
+0.6.0 is published. The published 0.8 archive is a separate working line using
 `qubit-fs` 0.3.3. Missing releases and non-crates.io sources fail without fallback;
 publish only after candidate mode passes on the intended release ref.
 

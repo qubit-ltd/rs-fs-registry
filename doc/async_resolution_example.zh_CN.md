@@ -2,9 +2,9 @@
 
 [返回用户指南](user_guide.zh_CN.md) · [English](async_resolution_example.md)
 
-候选 manifest 需要 `qubit-fs ^0.5`、`qubit-spi ^0.15`、启用 `async` 的
-`qubit-fs-registry 0.9`，以及 `futures ^0.3`。文件系统和 SPI API 都是直接依赖，
-不能由传递依赖替代。`qubit-fs` 0.5.0 已发布，但此示例使用 0.9 registry 源码候选，
+候选 manifest 需要 `qubit-fs ^0.6`、`qubit-spi ^0.16`、启用 `async` 的
+`qubit-fs-registry ^0.10`，以及 `futures ^0.3`。文件系统和 SPI API 都是直接依赖，
+不能由传递依赖替代。`qubit-fs` 0.6.0 已发布，但此示例使用 0.10 registry 源码候选，
 因此只能在源码工作区运行。请从仓库根目录执行
 `cargo test --locked --all-features --test integration_tests readme_examples_tests::test_shipped_markdown_rust_examples_run -- --nocapture`。
 目前已发布且兼容的组合是 registry 0.8 与 `qubit-fs` 0.3.3，不能用于验证这个候选示例。

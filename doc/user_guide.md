@@ -5,7 +5,7 @@
 ## Purpose and Audience
 
 This guide is for application and provider authors who need to bind
-`qubit-fs` to runtime-registered filesystem providers. It documents the current 0.9 source candidate, including synchronous and asynchronous resolution. Its source dependency set is `qubit-fs` 0.5.0, `qubit-fs-local` 0.12, `qubit-local-files` 0.6.0, and `qubit-operation` 0.4.2. The candidate requires `qubit-fs ^0.5` and `qubit-spi ^0.15`. The currently published compatible line is registry 0.8 with `qubit-fs` 0.3.3 and local provider 0.11.2.
+`qubit-fs` to runtime-registered filesystem providers. It documents the current 0.10 source candidate, including synchronous and asynchronous resolution. The candidate requires `qubit-fs ^0.6` and `qubit-spi ^0.16`. The documented published combination is registry 0.8 with `qubit-fs` 0.3.3 and local provider 0.11.2.
 
 ## Conceptual Model
 
@@ -46,11 +46,10 @@ application needs resource state.
 ## Installation and Minimal Configuration
 
 ```bash
-cargo add qubit-fs@0.5 qubit-fs-registry@0.9
-cargo add qubit-fs-local@0.12 --features registry
+cargo add qubit-fs@0.6 qubit-fs-registry@0.10
 ```
 
-These commands describe the 0.9 source candidate. The examples below require
+This command describes the 0.10 source candidate. The local examples below require
 the sibling source workspace; check them from this repository with
 `cargo test --locked --all-features --test integration_tests readme_examples_tests::test_shipped_markdown_rust_examples_run -- --nocapture`.
 The Markdown runner reads six shipped documents: both READMEs, both user guides,
@@ -78,7 +77,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 Provider crates that create explicit SPI selections or use low-level provider
-catalog types must add `qubit-spi` directly with `cargo add qubit-spi@0.15`;
+catalog types must add `qubit-spi` directly with `cargo add qubit-spi@0.16`;
 those SPI-owned types are not re-exported by this crate.
 
 ### Optional linked provider discovery
@@ -305,7 +304,7 @@ has the same filesystem/path/canonical-URI shape.
 ### Provider integration tutorials
 
 Run filesystem examples from an empty working directory; they create their own
-report files and subdirectories. Add SPI types with `cargo add qubit-spi@0.15`.
+report files and subdirectories. Add SPI types with `cargo add qubit-spi@0.16`.
 
 ### Separate roots with the same URI
 
@@ -546,7 +545,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ### Owning an asynchronous resolution
 
 ```bash
-cargo add qubit-fs-registry@0.9 --features async
+cargo add qubit-fs-registry@0.10 --features async
 cargo add futures@0.3
 ```
 
@@ -660,11 +659,11 @@ Published mode downloads the latest registry archive from crates.io and checks
 that archive's Rustdoc and Markdown, rather than the current candidate's
 Markdown. Both modes resolve dependencies only from crates.io and fail without
 local path fallback. The latest published 0.8 line works with `qubit-fs`
-0.3.3 and `qubit-fs-local` 0.11.2. This checkout's 0.9 candidate requires
-`qubit-fs ^0.5` and `qubit-spi ^0.15`; `qubit-fs` 0.5.0 is published. The
-candidate provider graph must be checked against `qubit-fs-local` 0.12; the older
-published combination does not prove that compatibility. Keep the candidate check
-as a release gate and resolve any remaining dependency prerequisites first.
+0.3.3 and `qubit-fs-local` 0.11.2. This checkout's 0.10 candidate requires
+`qubit-fs ^0.6` and `qubit-spi ^0.16`; `qubit-fs` 0.6.0 is published. The
+local examples require a `qubit-fs-local` checkout compatible with the candidate
+dependency graph. Keep the candidate check as a release gate and resolve any
+remaining dependency prerequisites first.
 Preserve diagnostics for either mode; a published mode success does not substitute
 for candidate validation.
 

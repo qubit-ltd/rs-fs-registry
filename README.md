@@ -15,24 +15,17 @@ Business code can operate on that result without knowing the provider factory.
 ## Installation
 
 ```bash
-cargo add qubit-fs@0.5 qubit-fs-registry@0.9
-cargo add qubit-fs-local@0.12 --features registry
+cargo add qubit-fs@0.6 qubit-fs-registry@0.10
 ```
 
-These commands describe the current 0.9 source candidate, which requires
-`qubit-fs ^0.5` and `qubit-spi ^0.15`. The local provider examples in this
+This command describes the current 0.10 source candidate, which requires
+`qubit-fs ^0.6` and `qubit-spi ^0.16`. The local provider examples in this
 checkout require the sibling source workspace.
 The currently published compatible line is registry 0.8 with `qubit-fs` 0.3.3
 and `qubit-fs-local` 0.11.2.
 
-The candidate dependency graph uses `qubit-fs` 0.5.0,
-`qubit-fs-local` 0.12, `qubit-local-files` 0.6.0, and `qubit-operation`
-0.4.2. `qubit-fs` 0.5.0 is published, but verify local-provider compatibility
-against this candidate graph; the older published combination does not establish
-candidate compatibility.
-
 The default feature set is synchronous. For asynchronous providers, enable
-`qubit-fs-registry/async`. SPI selection types require a direct `qubit-spi@0.15`
+`qubit-fs-registry/async`. SPI selection types require a direct `qubit-spi@0.16`
 dependency; this crate does not re-export them.
 
 ## Quick Start
@@ -187,11 +180,10 @@ workspace. Review those examples manually against that workspace; automated
 example checks cover the non-`local` groups.
 
 The published `0.8` line has a working documented combination with
-`qubit-fs` 0.3.3 and `qubit-fs-local` 0.11.2. The current 0.9 source candidate
-requires `qubit-fs ^0.5` and `qubit-spi ^0.15`. Although `qubit-fs` 0.5.0 is
-published, `qubit-fs-local` 0.12 still needs to be checked against the candidate
-dependency graph. Do not infer that compatibility from the older published
-combination. Keep the candidate gate in place and verify the full graph before
+`qubit-fs` 0.3.3 and `qubit-fs-local` 0.11.2. The current 0.10 source candidate
+requires `qubit-fs ^0.6` and `qubit-spi ^0.16`. Although `qubit-fs` 0.6.0 is
+published, running the local examples requires a `qubit-fs-local` checkout
+compatible with the candidate dependency graph. Verify the full graph before
 publishing.
 See the [Published Documentation Check](doc/user_guide.md#published-documentation-check)
 section of the English user guide for the full release prerequisites.

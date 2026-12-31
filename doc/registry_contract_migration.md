@@ -1,8 +1,8 @@
 # Registry Contract Migration
 
 For application and provider authors adopting the current filesystem facade/SPI
-contracts in the 0.9 source candidate with `qubit-fs` 0.5, `qubit-fs-local`
-0.12 and `qubit-spi` 0.15. The compatible historical published combination is
+contracts in the 0.10 source candidate with `qubit-fs` 0.6 and
+`qubit-spi` 0.16. The compatible historical published combination is
 registry 0.8, `qubit-fs` 0.3.3 and `qubit-fs-local` 0.11.2. These contracts are already implemented; this guide
 clarifies their observable behavior without introducing a new public API or
 changing selection/fallback semantics.
@@ -102,17 +102,17 @@ and raw URI text are not concatenated or reinterpreted as selector input.
 5. Obtain a new resolution after catalog/default changes when new state is required.
 6. Use the documented selector grammar; do not route by userinfo, authority or query.
 7. Keep the facade with its decoded path and canonical URI; preserve provider-owned semantics.
-8. The current source candidate is registry 0.9 with `qubit-fs ^0.5`, local
-   provider 0.12, `qubit-local-files` 0.6.0, and `qubit-spi` 0.15. The currently
+8. The current source candidate is registry 0.10 with `qubit-fs ^0.6` and
+   `qubit-spi` 0.16. The documented
    published working combination is registry 0.8, `qubit-fs` 0.3.3, and local
    provider 0.11.2. Install Python dependencies with
    `python3 -m pip install -r requirements.txt` (Python 3.12+), then run
    `python3 scripts/check_published_docs.py .` to check the current candidate's
    archive and Markdown. `python3 scripts/check_published_docs.py . --mode published`
    instead checks the latest published archive and its own Markdown. Candidate
-   mode resolves published dependencies from crates.io. `qubit-fs` 0.5.0 is
-   published; verify `qubit-fs-local` 0.12 compatibility with the candidate graph
-   rather than assuming it from the older published combination.
+   mode resolves published dependencies from crates.io. `qubit-fs` 0.6.0 is
+   published. Running local examples requires a `qubit-fs-local` checkout
+   compatible with the candidate dependency graph.
 
 Historical first-release context: before registry 0.8 was published, local
 provider 0.11 required `qubit-fs-registry ^0.8`, while the strict registry 0.8

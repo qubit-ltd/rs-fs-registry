@@ -1,6 +1,6 @@
 # Qubit FS Registry 设计
 
-> 状态：该合约已在 registry 0.9 源码候选中实现（`qubit-fs ^0.5`、`qubit-spi ^0.15`）。目前已发布且可工作的版本线是 registry 0.8 与 `qubit-fs` 0.3.3；候选从 crates.io 解析 `qubit-fs` 0.5。
+> 状态：该合约已在 registry 0.10 源码候选中实现（`qubit-fs ^0.6`、`qubit-spi ^0.16`）。目前已发布且可工作的版本线是 registry 0.8 与 `qubit-fs` 0.3.3；候选从 crates.io 解析 `qubit-fs` 0.6。
 > 本文定义 `qubit-fs-registry` 在 filesystem 门面/SPI 重构后的长期边界。
 
 ## 1. 定位
@@ -528,7 +528,7 @@ Markdown runner 检查六份文档：中英文 README、用户指南和异步解
 请针对该工作区手工核对。指南中的短示例使用 `rust,no_run`：会编译但不执行。未知标记和未闭合围栏
 必须报错，每个程序有独立工作目录。
 
-先运行 `python3 -m pip install -r requirements.txt` 安装 Python 依赖。使用 Python 3.12+ 和固定 Rust 工具链时，`python3 scripts/check_published_docs.py .`（默认 `candidate` 模式）会打包当前工作区，并通过 crates.io 依赖检查该归档的 Rustdoc 与 Markdown 示例。`--mode published` 则下载最新已发布 registry 归档，检查归档自带的 Rustdoc 与 Markdown，不验证候选文档。当前候选要求 `qubit-fs ^0.5` 和 `qubit-spi ^0.15`，其中 `qubit-fs` 0.5.0 已发布。已发布的 0.8 使用 `qubit-fs` 0.3.3，属于不同的可用版本线。缺少版本或依赖来源不符合要求时都会失败，不会回退；拟发布 ref 的 candidate 检查通过后才能发布。
+先运行 `python3 -m pip install -r requirements.txt` 安装 Python 依赖。使用 Python 3.12+ 和固定 Rust 工具链时，`python3 scripts/check_published_docs.py .`（默认 `candidate` 模式）会打包当前工作区，并通过 crates.io 依赖检查该归档的 Rustdoc 与 Markdown 示例。`--mode published` 则下载最新已发布 registry 归档，检查归档自带的 Rustdoc 与 Markdown，不验证候选文档。当前候选要求 `qubit-fs ^0.6` 和 `qubit-spi ^0.16`，其中 `qubit-fs` 0.6.0 已发布。已发布的 0.8 使用 `qubit-fs` 0.3.3，属于不同的可用版本线。缺少版本或依赖来源不符合要求时都会失败，不会回退；拟发布 ref 的 candidate 检查通过后才能发布。
 
 契约回归通过信号控制创建期间的目录修改与异步 Pending，检查未轮询 future 不触发创建、
 注册 descriptor 保持快照、身份失败遵守 fallback，以及路径字节数与语义边界。CI 的覆盖率与

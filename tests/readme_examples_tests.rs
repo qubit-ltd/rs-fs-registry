@@ -76,7 +76,7 @@ fn async_appendix_requirements(input: &toml::Value) -> Vec<String> {
     vec![
         format!("`qubit-fs {}`", version("qubit-fs")),
         format!("`qubit-spi {}`", version("qubit-spi")),
-        format!("`qubit-fs-registry {registry_version}`"),
+        format!("`qubit-fs-registry ^{registry_version}`"),
         "`async`".to_owned(),
         format!("`futures {futures_version}`"),
     ]
